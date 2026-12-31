@@ -18,6 +18,38 @@ class PCActivityTest(unittest.TestCase):
         wsgi.db.session.remove()
         self.context.pop()
 
+    def test_delivery_checks_current_access_without_erasing_subscriptions(self):
+        admin = wsgi.User(email="alerts@example.invalid", password_hash="!",
+                          role="admin", is_confirmed=True)
+        wsgi.db.session.add(admin)
+        wsgi.db.session.flush()
+        wsgi.db.session.add(wsgi.UserActivityAlert(
+            owner_user_id=admin.id, monitored_username="fixture",
+        ))
+        wsgi.db.session.commit()
+        event = dict(username="Fixture", pc_id="3", event_type="login",
+                     event_time=wsgi._utcnow())
+        with patch.object(wsgi, "_mail_is_configured", return_value=True), \
+                patch.object(wsgi, "_send_user_activity_email") as send:
+            wsgi._dispatch_user_activity_notifications([event])
+            send.assert_not_called()
+            authenticated_client(admin)
+            wsgi._dispatch_user_activity_notifications([event])
+            send.assert_called_once_with(recipient_email=admin.email, **event)
+            send.reset_mock()
+            for role, confirmed in [("user", True), ("admin", False)]:
+                admin.role = role
+                admin.is_confirmed = confirmed
+                wsgi.db.session.commit()
+                wsgi._dispatch_user_activity_notifications([event])
+                send.assert_not_called()
+            admin.is_confirmed = True
+            wsgi.db.session.commit()
+            with patch.dict(wsgi.app.config, OIDC_ISSUER="https://other.invalid/"):
+                wsgi._dispatch_user_activity_notifications([event])
+                send.assert_not_called()
+        self.assertEqual(wsgi.UserActivityAlert.query.count(), 1)
+
     def test_only_changes_are_logged_and_old_heartbeats_are_ignored(self):
         start = wsgi._utcnow() - timedelta(minutes=3)
         samples = [

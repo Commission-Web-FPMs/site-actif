@@ -1137,7 +1137,13 @@ def _dispatch_user_activity_notifications(events: list[dict]):
         subscriptions = (
             db.session.query(UserActivityAlert, User.email)
             .join(User, User.id == UserActivityAlert.owner_user_id)
-            .filter(UserActivityAlert.monitored_username == username_key)
+            .join(OIDCIdentity, OIDCIdentity.user_id == User.id)
+            .filter(
+                UserActivityAlert.monitored_username == username_key,
+                User.is_confirmed.is_(True),
+                User.role == "admin",
+                OIDCIdentity.issuer == current_app.config["OIDC_ISSUER"].encode(),
+            )
             .all()
         )
         for _subscription, recipient_email in subscriptions:

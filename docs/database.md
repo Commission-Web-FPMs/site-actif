@@ -16,6 +16,30 @@ Pour un environnement synthétique seulement, préparer une base vide indépenda
 6. Après revue et autorisation, ajouter `--apply`. Pour les administrateurs, traiter uniquement un lot approuvé individuellement avec `--approved-admins`. Rejouer le même lot en simulation puis vérifier les comptes, rôles, historiques et accès associés. Ne pas publier les correspondances ou sauvegardes.
 7. Avant tout retour arrière, arrêter les écritures concernées, inventorier les associations ajoutées et les événements postérieurs, puis réconcilier la copie de travail avec la sauvegarde isolée. L’ancienne application ignore la table additive. Laisser les associations en place jusqu’à validation de leur retrait. Une suppression ou un remplacement d’identité exige une autorisation distincte.
 
+## Demande d’accès d’un nouveau membre
+
+L’inscription et la récupération du compte ont lieu dans Authentik.
+La page d’aide d’Actif dirige la personne vers la Commission Web. Vérifier
+son identité, son adresse et le droit d’accès demandé. Rechercher un
+ancien dossier, y compris inactif ou associé à une autre adresse. En cas
+de doute, conserver la demande pour examen. Pour un compte existant,
+utiliser uniquement la procédure de rattachement ci-dessus.
+
+Après validation métier d’un nouveau membre, un opérateur peut fournir à
+`python -m identities --new-member` un seul objet JSON sur l’entrée
+standard depuis le dossier chiffré de la demande. Les trois champs sont
+`issuer`, `sub` et `email`, vérifiés pour ce client directement auprès
+d’Authentik. Ne jamais utiliser un identifiant communiqué par le demandeur
+comme preuve. Le mode par défaut simule la création et renvoie des compteurs.
+
+En exploitation uniquement, après accord explicite, l’option `--apply`
+crée ensemble le profil de rôle `user` et son rattachement. L’application
+ne crée aucun compte dans Authentik. Une adresse déjà utilisée impose une
+revue, sans rattachement automatique. Une nouvelle exécution à l’identique
+est sans effet. Vérifier le profil et le refus des routes administratives.
+En cas d’erreur, suspendre l’accès concerné selon la procédure autorisée,
+garder l’historique et faire réexaminer le dossier avant toute correction.
+
 ## Rétention
 
 Aucune lecture de statistiques ne déclenche de purge. Si les suppressions sont autorisées puis explicitement activées, les sessions closes et événements dépassant `PC_EVENT_RETENTION_DAYS` (548 par défaut) deviennent éligibles à la prochaine ingestion. Les états courants sont alors conservés au plus 70 jours.

@@ -27,4 +27,8 @@ Le client utilise les [mécanismes OIDC d’Authlib](https://docs.authlib.org/en
 
 ## Contrôles locaux
 
+Avant chaque envoi, le serveur vérifie que le destinataire est toujours
+administrateur, confirmé et rattaché à l'émetteur OIDC de l'environnement.
+Une perte de droits suspend les envois sans effacer les abonnements.
+
 Lancer `python -m unittest` dans `backend` avec les dépendances installées. La suite utilise SQLite en mémoire et simule le fournisseur, en vérifiant les jetons signés et PKCE. Pour la partie statique, lancer `npm ci` puis `npm run build` dans `frontend`. Aucun secret de production ne doit être injecté dans ces tests.

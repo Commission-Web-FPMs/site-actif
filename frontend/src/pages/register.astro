@@ -11,11 +11,12 @@ import Layout from "@layouts/Layout.astro";
       <a class="button secondary" href="/">← Retour au tableau</a>
     </header>
     <section class="panel" aria-label="Accès au monitoring">
-      <h2>Tu avais déjà un accès ?</h2>
-      <p class="muted">Demande à la Commission Web de rattacher ton ancien compte à ton identité Fédé pour conserver ton historique.</p>
+      <h2>Première connexion ou ancien compte ?</h2>
+      <p class="muted">Contacte la Commission Web en précisant que ta demande concerne Actif. Si tu avais un compte, demande son rattachement à ton identité Fédé pour retrouver ton historique.</p>
       <h2>Tu dois gérer les postes ?</h2>
-      <p class="muted">La Commission Web doit d’abord valider tes droits d’administration.</p>
-      <a class="button primary" href="/api/auth/oidc/login">Continuer avec la Fédé</a>
+      <p class="muted">Indique ta fonction et les accès nécessaires. La Commission Web vérifie ces droits séparément. Ne transmets jamais de mot de passe ni de code de connexion.</p>
+      <a class="button primary" href="https://fede.fpms.ac.be/cercles&amp;commissions/commission-web/" referrerpolicy="no-referrer">Contacter la Commission Web</a>
+      <a class="text-link" href="/api/auth/oidc/login">Mon accès est validé, me connecter</a>
     </section>
   </div>
 </Layout>

@@ -1,8 +1,9 @@
 # Actif · Commission Web FPMs
 
 Tableau de disponibilité des postes, historique des sessions et alertes.
-Les images de validation présentent uniquement des exemples. Le site conserve
-MySQL et les identifiants historiques. L’accès passe par Authentik, les
+En recette, la disponibilité publique provient du service historique quand
+le relais est activé. Les noms sont masqués. Le site conserve MySQL et les
+identifiants historiques. L’accès passe par Authentik, les
 habilitations sont propres à Actif.
 
 - Backend Python 3.11 dans backend, installer requirements.txt et lancer
