@@ -1,213 +1,231 @@
 ---
 import Layout from "@layouts/Layout.astro";
+const filters = [
+  ["all", "Tous"], ["active", "Actifs"], ["locked", "Verrouillés"], ["offline", "Hors ligne"],
+];
 ---
-
-<Layout title="Monitoring Magellan">
-  <main class="min-h-[calc(100vh-120px)] bg-[#0b0f1f] px-4 py-12 text-white">
-    <div class="mx-auto max-w-6xl space-y-8">
-      <header class="rounded-3xl border border-white/10 bg-gradient-to-r from-[#141f44] via-[#111b36] to-[#141f44] p-6 shadow-[0_10px_40px_rgba(10,10,30,0.6)]">
-        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p class="text-xs uppercase tracking-[0.35em] text-white/50">Surveillance auto</p>
-            <h1 class="text-3xl font-semibold">Monitoring du Magellan</h1>
-            <p class="text-sm text-white/70">
-              Connecte-toi pour surveiller l’activité des PC du local.
-            </p>
-          </div>
-          <div id="user-actions" class="flex flex-wrap gap-3">
-            <a class="rounded-full bg-[#ff6b81] px-6 py-2 text-sm font-semibold text-white shadow-lg transition hover:opacity-80" href="/login">Connexion</a>
-            <a class="rounded-full border border-white/30 px-6 py-2 text-sm font-semibold text-white hover:bg-white/10" href="/register">Demander un accès</a>
-          </div>
-        </div>
-      </header>
-
-      <section class="rounded-3xl border border-white/10 bg-[#16213e] p-6 shadow-[0_15px_45px_rgba(8,8,20,0.65)] space-y-6">
-        <div id="user-info" class="hidden flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-gradient-to-r from-[#1a2448] via-[#111832] to-transparent p-4 text-sm">
-          <div class="flex flex-col gap-1 text-white/80">
-            <span class="text-xs uppercase tracking-[0.3em] text-white/40">Session active</span>
-            <p class="m-0 text-lg font-semibold text-white">
-              <strong id="user-email"></strong>
-              <small id="user-id" class="ml-2 text-sm text-white/60"></small>
-            </p>
-          </div>
-          <span id="user-role" class="rounded-full border border-white/20 bg-white/10 px-4 py-1 text-xs font-semibold uppercase tracking-wide text-white"></span>
-        </div>
-
-        <div class="flex items-center justify-between gap-4">
-          <div>
-            <p class="text-xs uppercase tracking-[0.28em] text-white/45">Etat courant</p>
-            <h2 class="text-xl font-semibold">Parc monitoré</h2>
-          </div>
-          <p class="text-sm text-white/55">Actualisation toutes les 15 secondes</p>
-        </div>
-
-        <div id="pc-grid" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">Chargement...</div>
-      </section>
+<Layout title="État des postes">
+  <div class="overview">
+    <div>
+      <h1>État des postes</h1>
+      <div class="last-refresh">
+        <span id="last-refresh">Chargement…</span>
+        <button id="refresh" aria-label="Actualiser les postes" title="Actualiser les postes">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>
+          </svg>
+        </button>
+      </div>
     </div>
-  </main>
-
-  <script>
-    const escapeHtml = (value) =>
-      String(value ?? "").replace(/[&<>"']/g, (char) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[char]);
-
-
-    let canSeeNames = false;
-    const grid = document.getElementById("pc-grid");
-    grid?.classList.add("grid", "gap-6", "sm:grid-cols-2", "xl:grid-cols-3");
-
-    const buildLogoutButton = () => {
-      const logoutBtn = document.createElement("button");
-      logoutBtn.className = "rounded-full bg-[#ff6b81] px-6 py-2 text-sm font-semibold text-white shadow-lg transition hover:opacity-80";
-      logoutBtn.textContent = "Se déconnecter";
-      logoutBtn.addEventListener("click", () => {
-        fetch("/api/auth/logout", { method: "POST", credentials: "include" }).finally(() => {
-          location.reload();
-        });
-      });
-      return logoutBtn;
-    };
-
-    const buildAdminLink = () => {
-      const link = document.createElement("a");
-      link.href = "/admin";
-      link.className = "rounded-full border border-[#ff6b81]/60 px-6 py-2 text-sm font-semibold text-[#ffd3da] transition hover:bg-[#ff6b81]/10";
-      link.textContent = "Statistiques admin";
-      return link;
-    };
-
-    const buildNotificationsLink = () => {
-      const link = document.createElement("a");
-      link.href = "/notifications";
-      link.className = "rounded-full border border-white/30 px-6 py-2 text-sm font-semibold text-white transition hover:bg-white/10";
-      link.textContent = "Alertes mail";
-      return link;
-    };
-
-    fetch("/api/me", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((user) => {
-        const info = document.getElementById("user-info");
-        const email = document.getElementById("user-email");
-        const role = document.getElementById("user-role");
-        const id = document.getElementById("user-id");
-        if (user) {
-          info?.classList.remove("hidden");
-          email.textContent = user.email;
-          role.textContent = user.role;
-          if (id) id.textContent = `User #${user.id}`;
-          const actions = document.getElementById("user-actions");
-          if (actions) {
-            actions.innerHTML = "";
-            if (user.role === "admin") {
-              actions.appendChild(buildNotificationsLink());
-              actions.appendChild(buildAdminLink());
-            }
-            actions.appendChild(buildLogoutButton());
-          }
-          canSeeNames = user.role === "admin";
-        } else {
-          info?.classList.add("hidden");
-          canSeeNames = false;
-        }
-        loadPcs();
-      })
-      .catch(() => {
-        canSeeNames = false;
-        loadPcs();
-      });
-
-    const renderPcs = (pcs) => {
-      if (!grid) return;
-      if (!pcs?.length) {
-        grid.innerHTML = '<div class="rounded-2xl border border-white/10 bg-[#111832] p-6 text-sm text-white/65">Aucun PC n’a encore remonté de données.</div>';
-        return;
-      }
-
-      const maintenant = Date.now();
-      grid.innerHTML = "";
-      pcs.forEach((pc, index) => {
-        if (!pc) return;
-        const estEteint = !pc.lastSeen || maintenant - pc.lastSeen > 120000 || (pc.statut || "").toLowerCase() === "offline";
-        const nomUtilisateur = canSeeNames ? (pc.user || "---") : "---";
-
-        let badgeClasse = "state-badge state-badge--off";
-        let etatTexte = "Éteint";
-        let icone = "fa-power-off";
-        if (!estEteint) {
-          if ((pc.statut || "").toLowerCase() === "verrouille") {
-            badgeClasse = "state-badge state-badge--locked";
-            etatTexte = "Verrouillé";
-            icone = "fa-lock";
-          } else {
-            badgeClasse = "state-badge state-badge--active";
-            etatTexte = "Actif";
-            icone = "fa-user-check";
-          }
-        }
-
-        const card = document.createElement("div");
-        card.className = "rounded-2xl border border-white/10 bg-[#121832] p-5 text-center text-white/80 shadow-lg";
-        card.innerHTML = `
-          <span class="text-lg font-semibold text-white">PC ${escapeHtml(pc.id || index + 1)}</span>
-          <i class="fa ${icone} my-4 block text-3xl text-white"></i>
-          <div class="text-base font-medium text-[#ff6b81]">${escapeHtml(nomUtilisateur)}</div>
-          <div class="mt-2 text-xs uppercase tracking-[0.25em] text-white/40">Statut brut: ${escapeHtml(pc.statut || "unknown")}</div>
-          <span class="${badgeClasse}">${etatTexte}</span>
-        `;
-        grid.appendChild(card);
-      });
-    };
-
-    const loadPcs = () => {
-      fetch("/api/pcs", { credentials: "include" })
-        .then((res) => {
-          if (!res.ok) throw new Error("api_unavailable");
-          return res.json();
-        })
-        .then((data) => renderPcs(data.pcs))
-        .catch(() => {
-          if (grid) grid.textContent = "Impossible de charger l’état des PC.";
-        });
-    };
-
-    window.setInterval(loadPcs, 15000);
-  </script>
-  <style>
-    .state-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 90px;
-      border-radius: 999px;
-      padding: 0.3rem 1.2rem;
-      font-size: 0.85rem;
-      font-weight: 600;
-      letter-spacing: 0.05em;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: #dbeafe;
-      background: rgba(255, 255, 255, 0.1);
-      margin-top: 1rem;
-    }
-    .state-badge--active {
-      background: rgba(46, 204, 113, 0.2);
-      border-color: rgba(46, 204, 113, 0.5);
-      color: #b8ffd8;
-    }
-    .state-badge--locked {
-      background: rgba(241, 196, 15, 0.2);
-      border-color: rgba(241, 196, 15, 0.5);
-      color: #ffe799;
-    }
-    .state-badge--off {
-      background: rgba(149, 165, 166, 0.2);
-      border-color: rgba(149, 165, 166, 0.4);
-      color: #dfe5e9;
-    }
-  </style>
+    <img src="/poste.svg" alt="" width="350" height="186" />
+  </div>
+  <section aria-label="Postes du Magellan">
+    <div class="controls">
+      <div class="filters" role="group" aria-label="Filtrer par état">
+        {filters.map(([id, label]) => (
+          <button data-filter={id} aria-pressed={id === "all" ? "true" : "false"}>
+            {label} <span>–</span>
+          </button>
+        ))}
+      </div>
+      <label class="search">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="query" type="search" placeholder="Rechercher un PC" aria-label="Rechercher un PC" autocomplete="off" />
+      </label>
+    </div>
+    <p id="pc-message" class="notice" role="status"></p>
+    <ul class="pcs" id="pc-grid"></ul>
+    <template id="pc">
+      <li>
+        <details>
+          <summary>
+            <svg class="monitor" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="34" height="25" rx="4" fill="currentColor" fill-opacity=".08"/>
+              <path d="M20 30v5m-7 0h14"/>
+              <path class="active" d="M10 18h5l3-6 4 11 3-5h5"/>
+              <g class="locked"><rect x="15" y="16" width="10" height="8" rx="1.5"/><path d="M17 16v-2a3 3 0 0 1 6 0v2"/></g>
+              <path class="offline" d="M20 11v6m-4-4a6 6 0 1 0 8 0"/>
+            </svg>
+            <span class="pc-data">
+              <strong class="name"></strong>
+              <span class="state"></span>
+              <span class="username" hidden></span>
+            </span>
+          </summary>
+          <div class="detail">
+            <span class="seen"></span>
+            <span class="raw"></span>
+          </div>
+        </details>
+      </li>
+    </template>
+    <p class="frequency">Mise à jour automatique toutes les 15 secondes.</p>
+  </section>
 </Layout>
+<script>
+  import { account, api, validation } from "../session";
+
+  type PC = { id: string; user: string; statut: string; lastSeen: number };
+  const labels = { active: "Actif", locked: "Verrouillé", offline: "Hors ligne" };
+  const grid = document.getElementById("pc-grid")!;
+  const template = document.querySelector<HTMLTemplateElement>("#pc")!;
+  const feedback = document.getElementById("pc-message")!;
+  const refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
+  const search = document.querySelector<HTMLInputElement>("#query")!;
+  const filters = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
+  const sorter = new Intl.Collator("fr", { numeric: true });
+  const timestamp = new Intl.DateTimeFormat("fr-BE", { dateStyle: "short", timeStyle: "short" });
+  let active = "all";
+  let loaded = false;
+  let polling: number | undefined;
+  const cards = new Map<string, HTMLElement>();
+
+  function applyFilters() {
+    const query = search.value.toLowerCase().trim().replace(/^pc\s*/, "");
+    let visible = 0;
+    for (const [id, card] of cards) {
+      card.hidden = (active !== "all" && active !== card.dataset.state) || !id.toLowerCase().includes(query);
+      if (!card.hidden) visible++;
+    }
+    if (loaded) feedback.textContent = cards.size === 0 ? "Aucun poste enregistré."
+      : visible ? "" : "Aucun poste ne correspond à ces critères.";
+  }
+
+  function render(pcs: PC[], admin: boolean, demo: boolean) {
+    const current = new Set(pcs.map(pc => String(pc.id)));
+    for (const [id, card] of cards) {
+      if (!current.has(id)) { card.remove(); cards.delete(id); }
+    }
+    const counts = { all: pcs.length, active: 0, locked: 0, offline: 0 };
+    pcs.sort((a, b) => sorter.compare(a.id, b.id)).forEach((pc, index) => {
+      const id = String(pc.id);
+      const old = !pc.lastSeen || (!demo && Date.now() - pc.lastSeen > 120000);
+      const status = (pc.statut || "").toLowerCase();
+      const state = old || ["offline", "unknown", "off", "inactif", ""].includes(status) ? "offline"
+        : ["verrouille", "verrouillé", "locked"].includes(status) ? "locked" : "active";
+      counts[state]++;
+      let card = cards.get(id);
+      if (!card) {
+        card = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        card.querySelector(".name")!.textContent = "PC " + id;
+        cards.set(id, card);
+      }
+      card.dataset.state = state;
+      card.querySelector(".state")!.textContent = labels[state];
+      const user = card.querySelector<HTMLElement>(".username")!;
+      user.hidden = !admin || !pc.user || pc.user === "---";
+      user.textContent = user.hidden ? "" : pc.user;
+      card.querySelector(".seen")!.textContent = pc.lastSeen
+        ? "Dernier signal le " + timestamp.format(pc.lastSeen) : "Aucun signal reçu.";
+      card.querySelector(".raw")!.textContent = "État transmis · " + (pc.statut || "inconnu");
+      if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] ?? null);
+    });
+    filters.forEach(button => {
+      const key = button.dataset.filter as keyof typeof counts;
+      button.querySelector("span")!.textContent = String(counts[key]);
+    });
+    loaded = true;
+    applyFilters();
+  }
+
+  async function load() {
+    if (refresh.disabled || document.hidden) return;
+    clearTimeout(polling);
+    refresh.disabled = true;
+    try {
+      const [data, user, demo] = await Promise.all([api("/api/pcs"), account, validation]);
+      if (data.degraded || !Array.isArray(data.pcs)) throw new Error();
+      render(data.pcs, user?.role === "admin", demo === true);
+      document.getElementById("last-refresh")!.textContent =
+        "Actualisé à " + new Date().toLocaleTimeString("fr-BE");
+    } catch {
+      loaded = false;
+      feedback.textContent = "Les postes sont indisponibles. Nouvelle tentative dans 15 secondes.";
+      document.getElementById("last-refresh")!.textContent = "Connexion interrompue";
+      grid.replaceChildren();
+      cards.clear();
+      filters.forEach(button => button.querySelector("span")!.textContent = "–");
+    } finally {
+      refresh.disabled = false;
+      if (!document.hidden) polling = window.setTimeout(load, 15000);
+    }
+  }
+
+  filters.forEach(button => button.addEventListener("click", () => {
+    active = button.dataset.filter || "all";
+    filters.forEach(option => option.setAttribute("aria-pressed", String(option === button)));
+    applyFilters();
+  }));
+  search.addEventListener("input", applyFilters);
+  refresh.addEventListener("click", load);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(polling);
+    else load();
+  });
+  load();
+</script>
+<style>
+  .overview, .controls, .filters, .filters button, .last-refresh, summary { display: flex; align-items: center; }
+  .overview, .controls { justify-content: space-between; gap: 16px; }
+  .overview { margin: -22px 0 20px; }
+  .overview img { width: min(32%, 304px); height: auto; }
+  .last-refresh { color: var(--soft); font-size: .9rem; margin-top: 6px; gap: 4px; font-variant-numeric: tabular-nums; }
+  #refresh { display: grid; place-items: center; width: 44px; height: 44px; color: var(--coral); }
+  .controls { margin-bottom: 20px; }
+  .filters { gap: 8px; }
+  .filters button { gap: 10px; min-height: 46px; font-size: .9rem; color: var(--soft); border-radius: 12px; padding: 8px 14px; }
+  .filters button:hover { color: var(--text); }
+  .filters button[aria-pressed=true] { color: var(--text); background: #222e4c; }
+  .filters span { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--coral); }
+  [data-state=active], [data-filter=active] span { --status: var(--active); }
+  [data-state=locked], [data-filter=locked] span { --status: var(--locked); }
+  [data-state=offline], [data-filter=offline] span { --status: var(--offline); }
+  [data-filter]:not([data-filter=all]) span { color: var(--status); }
+  .search { position: relative; width: 242px; }
+  .search svg { position: absolute; top: 14px; left: 14px; color: var(--soft); }
+  #query { font-size: 1rem; padding-left: 42px; background: #10172a; border-color: #313e5d; }
+  .pcs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(224px,100%),1fr)); gap: 14px; align-items: start; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow-wrap: anywhere; }
+  details[open], details:hover { border-color: #526183; }
+  summary { position: relative; list-style: none; gap: 18px; min-height: 104px; padding: 20px 34px 20px 22px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; position: absolute; right: 20px; width: 8px; height: 8px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  details[open] summary::after { transform: rotate(225deg); }
+  .pc-data { display: grid; gap: 2px; min-width: 0; }
+  .name { font-size: 1.16rem; letter-spacing: -.025em; }
+  .state, .monitor { color: var(--status); flex: none; }
+  .state { font-size: .86rem; }
+  .username { font-size: .8rem; color: var(--soft); }
+  .monitor :is(.active,.locked,.offline) { display: none; }
+  [data-state=active] .active, [data-state=locked] .locked, [data-state=offline] .offline { display: block; }
+  .detail { display: grid; gap: 4px; margin: 0 18px; color: var(--soft); border-top: 1px solid var(--line); padding-block: 14px; font-size: .8rem; }
+  .frequency { margin-top: 22px; font-size: .8rem; color: var(--soft); }
+  @media (max-width: 860px) {
+    .controls { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 16px; }
+    .filters { justify-content: space-between; }
+    .search { width: 100%; }
+  }
+  @media (max-width: 660px) {
+    .overview { gap: 0; margin: 0 0 14px; }
+    .overview h1 { font-size: clamp(1.38rem, 6vw, 1.8rem); }
+    .overview img { width: 40%; }
+    .last-refresh { font-size: .75rem; margin: 0; }
+    .filters { display: grid; grid-template-columns: .75fr .9fr 1.2fr 1.13fr; gap: 2px; }
+    .filters button { padding: 5px 2px; font-size: clamp(.65rem, 3vw, .84rem); flex-direction: column-reverse; gap: 0; }
+    .filters span { font-size: 1.15rem; }
+    .pcs { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .pcs li { min-width: 0; }
+    summary { gap: 12px; padding: 14px; min-height: 88px; }
+    summary::after { right: 12px; top: 13px; width: 6px; height: 6px; }
+    .monitor { width: 30px; height: 30px; }
+    .name { font-size: 1rem; }
+    .state, .detail, .frequency { font-size: .76rem; }
+    .detail { margin-inline: 12px; }
+  }
+  @media (max-width: 380px) {
+    .overview img { width: 33%; }
+    .last-refresh { font-size: .7rem; }
+    summary { gap: 7px; padding-inline: 9px; }
+    .monitor { width: 25px; height: 25px; }
+  }
+</style>

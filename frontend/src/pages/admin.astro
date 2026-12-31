@@ -1,350 +1,266 @@
 ---
 import Layout from "@layouts/Layout.astro";
 ---
-
-<Layout title="Statistiques Admin">
-  <main class="min-h-[calc(100vh-120px)] bg-[#08111d] px-4 py-12 text-white">
-    <div class="mx-auto max-w-6xl space-y-8">
-      <header class="rounded-3xl border border-white/10 bg-[radial-gradient(circle_at_top_left,_rgba(255,107,129,0.22),_transparent_30%),linear-gradient(135deg,#0f1c34,#0a1429_60%,#111d33)] p-6 shadow-[0_15px_50px_rgba(0,0,0,0.4)]">
-        <p class="text-xs uppercase tracking-[0.32em] text-white/45">Réservé admin</p>
-        <div class="mt-3 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h1 class="text-3xl font-semibold">Usage des PC</h1>
-            <p class="mt-2 max-w-2xl text-sm text-white/68">
-              Classement des postes et des utilisateurs les plus actifs, et historique des connexions sur la VM.
-            </p>
-          </div>
-          <a href="/" class="inline-flex rounded-full border border-white/20 px-5 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10">
-            Retour au monitoring
-          </a>
-        </div>
-      </header>
-
-      <section class="grid gap-6 lg:grid-cols-[1.3fr,0.9fr]">
-        <div class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
-          <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <p class="text-xs uppercase tracking-[0.28em] text-white/45">Classement</p>
-              <h2 class="text-2xl font-semibold">PC les plus utilisés</h2>
-            </div>
-            <div class="inline-flex rounded-full border border-white/10 bg-white/5 p-1">
-              <button data-range="week" class="range-btn rounded-full px-4 py-2 text-sm font-semibold text-white/85">Semaine</button>
-              <button data-range="month" class="range-btn rounded-full px-4 py-2 text-sm font-semibold text-white/55">Mois</button>
-            </div>
-          </div>
-          <div id="stats-period" class="mt-3 text-sm text-white/55"></div>
-          <div id="top-pc" class="mt-5 rounded-2xl border border-[#ff6b81]/25 bg-[#ff6b81]/10 p-5 text-sm text-white/85">
-            Chargement des statistiques...
-          </div>
-          <div id="stats-list" class="mt-6 space-y-4"></div>
-        </div>
-
-        <div class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
-          <p class="text-xs uppercase tracking-[0.28em] text-white/45">Filtre</p>
-          <h2 class="mt-2 text-2xl font-semibold">Connexions sur une plage</h2>
-          <form id="session-filter" class="mt-5 space-y-4">
-            <label class="block text-sm text-white/70">
-              Début
-              <input id="start" name="start" type="datetime-local" class="mt-2 w-full rounded-2xl border border-white/10 bg-[#0a1322] px-4 py-3 text-white outline-none transition focus:border-[#ff6b81]/60" />
-            </label>
-            <label class="block text-sm text-white/70">
-              Fin
-              <input id="end" name="end" type="datetime-local" class="mt-2 w-full rounded-2xl border border-white/10 bg-[#0a1322] px-4 py-3 text-white outline-none transition focus:border-[#ff6b81]/60" />
-            </label>
-            <label class="block text-sm text-white/70">
-              PC
-              <input id="pc_id" name="pc_id" type="text" placeholder="Ex: 3" class="mt-2 w-full rounded-2xl border border-white/10 bg-[#0a1322] px-4 py-3 text-white outline-none transition focus:border-[#ff6b81]/60" />
-            </label>
-            <label class="block text-sm text-white/70">
-              Utilisateur
-              <input id="user" name="user" type="text" placeholder="Ex: victor" class="mt-2 w-full rounded-2xl border border-white/10 bg-[#0a1322] px-4 py-3 text-white outline-none transition focus:border-[#ff6b81]/60" />
-            </label>
-            <button type="submit" class="w-full rounded-2xl bg-[#ff6b81] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90">
-              Rechercher
-            </button>
-          </form>
-          <p class="mt-4 text-xs text-white/45">Historique conservé 548 jours avant purge.</p>
-        </div>
-      </section>
-
-      <section class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
-        <p class="text-xs uppercase tracking-[0.28em] text-white/45">Classement</p>
-        <h2 class="mt-2 text-2xl font-semibold">Utilisateurs connectés le plus longtemps</h2>
-        <p class="mt-2 text-sm text-white/55">Temps actif cumulé sur la période sélectionnée ci-dessus. La plus longue session est également indiquée.</p>
-        <div id="user-stats-list" class="mt-6 space-y-4">
-          <div class="rounded-2xl border border-white/10 bg-[#0a1322] p-6 text-sm text-white/60">Chargement du classement...</div>
-        </div>
-      </section>
-
-      <section class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
-        <div class="flex items-center justify-between gap-4">
-          <div>
-            <p class="text-xs uppercase tracking-[0.28em] text-white/45">Historique</p>
-            <h2 class="text-2xl font-semibold">Sessions trouvées</h2>
-          </div>
-          <div id="session-count" class="text-sm text-white/55"></div>
-        </div>
-        <div id="session-results" class="mt-6 overflow-x-auto">
-          <div class="rounded-2xl border border-white/10 bg-[#0a1322] p-6 text-sm text-white/60">
-            Lance une recherche pour afficher les connexions.
-          </div>
-        </div>
-      </section>
-
-      <section class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
-        <div class="flex items-center justify-between gap-4">
-          <div>
-            <p class="text-xs uppercase tracking-[0.28em] text-white/45">Journal</p>
-            <h2 class="text-2xl font-semibold">Activités des utilisateurs sur les PC</h2>
-          </div>
-          <div id="activity-count" class="text-sm text-white/55"></div>
-        </div>
-        <p class="mt-2 text-sm text-white/55">Un événement est enregistré lorsqu'un utilisateur ou un état change sur un PC. Heure de détection par le serveur.</p>
-        <div id="activity-results" class="mt-6 overflow-x-auto">
-          <div class="rounded-2xl border border-white/10 bg-[#0a1322] p-6 text-sm text-white/60">
-            Lance une recherche pour afficher les activités.
-          </div>
-        </div>
-      </section>
+<Layout title="Statistiques">
+  <header class="page-intro">
+    <h1>Statistiques</h1>
+    <p>Temps d’activité des postes et des utilisateurs du Magellan.</p>
+  </header>
+  <div class="period">
+    <div role="group" aria-label="Période du classement">
+      <button class="button" data-range="week" aria-pressed="true">7 jours</button>
+      <button class="button" data-range="month" aria-pressed="false">Ce mois</button>
     </div>
-  </main>
-
-  <script>
-    let activeRange = "week";
-
-    const topPc = document.getElementById("top-pc");
-    const statsList = document.getElementById("stats-list");
-    const userStatsList = document.getElementById("user-stats-list");
-    const statsPeriod = document.getElementById("stats-period");
-    const sessionCount = document.getElementById("session-count");
-    const sessionResults = document.getElementById("session-results");
-    const activityCount = document.getElementById("activity-count");
-    const activityResults = document.getElementById("activity-results");
-    const filterForm = document.getElementById("session-filter");
-    const escapeHtml = (value) =>
-      String(value ?? "").replace(/[&<>"']/g, (char) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[char]);
-
-    const redirectIfForbidden = (response) => {
-      if (response.status === 401 || response.status === 403) {
-        window.location.href = "/";
-        return true;
-      }
-      return false;
-    };
-
-    const formatDuration = (seconds) => {
-      const hours = Math.floor(seconds / 3600);
-      const minutes = Math.floor((seconds % 3600) / 60);
-      return `${hours} h ${minutes.toString().padStart(2, "0")} min`;
-    };
-
-    const formatDateTime = (value) => {
-      if (!value) return "-";
-      return new Date(value).toLocaleString("fr-BE", {
-        dateStyle: "short",
-        timeStyle: "short",
-      });
-    };
-
-    const setDefaultPeriod = () => {
-      const now = new Date();
-      const start = new Date(now.getTime() - 12 * 60 * 60 * 1000);
-      document.getElementById("start").value = start.toISOString().slice(0, 16);
-      document.getElementById("end").value = now.toISOString().slice(0, 16);
-    };
-
-    const renderUsers = (users) => {
-      if (!users.length) {
-        userStatsList.innerHTML = '<div class="rounded-2xl border border-white/10 bg-[#0a1322] p-6 text-sm text-white/60">Aucune session enregistrée sur cette période.</div>';
-        return;
-      }
-
-      const longestTotal = users[0].total_active_seconds || 1;
-      userStatsList.innerHTML = users.map((user, index) => `
-        <article class="rounded-2xl border border-white/10 bg-[#0a1322] p-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span class="text-xs uppercase tracking-[0.24em] text-white/40">Rang ${index + 1}</span>
-              <h3 class="mt-1 text-lg font-semibold text-white">${escapeHtml(user.username)}</h3>
-            </div>
-            <div class="text-lg font-semibold text-[#ff9aaa]">${formatDuration(user.total_active_seconds)}</div>
-          </div>
-          <div class="mt-3 h-2 rounded-full bg-white/10">
-            <div class="h-2 rounded-full bg-[#ff6b81]" style="width: ${Math.max(2, Math.round(100 * user.total_active_seconds / longestTotal))}%"></div>
-          </div>
-          <p class="mt-3 text-xs text-white/55">${escapeHtml(user.session_count)} session(s) · ${escapeHtml(user.pc_count)} PC · Plus longue session : ${formatDuration(user.longest_session_seconds)}</p>
-        </article>
-      `).join("");
-    };
-
-    const renderStats = (data) => {
-      const pcs = data.pcs || [];
-      renderUsers(data.users || []);
-      statsPeriod.textContent = `Période: ${formatDateTime(data.period?.start)} -> ${formatDateTime(data.period?.end)}`;
-
-      if (!pcs.length) {
-        topPc.innerHTML = "Aucune session active enregistrée sur cette période.";
-        statsList.innerHTML = "";
-        return;
-      }
-
-      const leader = pcs[0];
-      topPc.innerHTML = `
-        <div class="text-xs uppercase tracking-[0.28em] text-[#ffd0d7]">PC le plus utilisé</div>
-        <div class="mt-2 text-3xl font-semibold text-white">PC ${escapeHtml(leader.pc_id)}</div>
-        <div class="mt-2 text-sm text-white/75">${formatDuration(leader.total_active_seconds)} d'activité cumulée</div>
-        <div class="mt-1 text-sm text-white/75">${escapeHtml(leader.session_count)} connexion(s) sur la période</div>
-      `;
-
-      statsList.innerHTML = pcs
-        .map(
-          (pc, index) => `
-            <article class="rounded-2xl border border-white/10 bg-[#0a1322] p-4">
-              <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <div class="text-xs uppercase tracking-[0.24em] text-white/40">Rang ${index + 1}</div>
-                  <h3 class="mt-1 text-lg font-semibold text-white">PC ${escapeHtml(pc.pc_id)}</h3>
-                </div>
-                <div class="text-right text-sm text-white/70">
-                  <div>${formatDuration(pc.total_active_seconds)}</div>
-                  <div>${escapeHtml(pc.session_count)} connexion(s)</div>
-                  <div>${escapeHtml(pc.distinct_user_count)} utilisateur(s)</div>
-                </div>
-              </div>
-            </article>
-          `
-        )
-        .join("");
-    };
-
-    const loadStats = async () => {
-      const response = await fetch(`/api/admin/pcs/stats?range=${activeRange}`, {
-        credentials: "include",
-      });
-      if (redirectIfForbidden(response)) return;
-      const data = await response.json();
-      renderStats(data);
-    };
-
-    const renderSessions = (sessions) => {
-      sessionCount.textContent = `${sessions.length} session(s)`;
-      if (!sessions.length) {
-        sessionResults.innerHTML = '<div class="rounded-2xl border border-white/10 bg-[#0a1322] p-6 text-sm text-white/60">Aucune connexion trouvée sur cette plage.</div>';
-        return;
-      }
-
-      sessionResults.innerHTML = `
-        <table class="min-w-full overflow-hidden rounded-2xl border border-white/10 bg-[#0a1322] text-left text-sm text-white/80">
-          <thead class="bg-white/5 text-xs uppercase tracking-[0.24em] text-white/45">
-            <tr>
-              <th class="px-4 py-3">PC</th>
-              <th class="px-4 py-3">Utilisateur</th>
-              <th class="px-4 py-3">Début</th>
-              <th class="px-4 py-3">Fin</th>
-              <th class="px-4 py-3">Temps sur plage</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${sessions
-              .map(
-                (session) => `
-                  <tr class="border-t border-white/10">
-                    <td class="px-4 py-3 font-semibold text-white">PC ${escapeHtml(session.pc_id)}</td>
-                    <td class="px-4 py-3">${escapeHtml(session.username)}</td>
-                    <td class="px-4 py-3">${formatDateTime(session.started_at)}</td>
-                    <td class="px-4 py-3">${formatDateTime(session.ended_at)}</td>
-                    <td class="px-4 py-3">${formatDuration(session.overlap_seconds || 0)}</td>
-                  </tr>
-                `
-              )
-              .join("")}
-          </tbody>
-        </table>
-      `;
-    };
-
-    const renderActivities = (activities) => {
-      activityCount.textContent = `${activities.length} événement(s)`;
-      if (!activities.length) {
-        activityResults.innerHTML = '<div class="rounded-2xl border border-white/10 bg-[#0a1322] p-6 text-sm text-white/60">Aucun changement observé sur cette plage.</div>';
-        return;
-      }
-
-      activityResults.innerHTML = `
-        <table class="min-w-full overflow-hidden rounded-2xl border border-white/10 bg-[#0a1322] text-left text-sm text-white/80">
-          <thead class="bg-white/5 text-xs uppercase tracking-[0.24em] text-white/45">
-            <tr>
-              <th class="px-4 py-3">Détecté le</th>
-              <th class="px-4 py-3">PC</th>
-              <th class="px-4 py-3">Utilisateur précédent</th>
-              <th class="px-4 py-3">Utilisateur actuel</th>
-              <th class="px-4 py-3">État</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${activities.map((activity) => `
-              <tr class="border-t border-white/10">
-                <td class="px-4 py-3">${new Date(activity.occurred_at).toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "medium" })}</td>
-                <td class="px-4 py-3 font-semibold text-white">PC ${escapeHtml(activity.pc_id)}</td>
-                <td class="px-4 py-3">${escapeHtml(activity.previous_username || "—")}</td>
-                <td class="px-4 py-3">${escapeHtml(activity.username || "—")}</td>
-                <td class="px-4 py-3">${escapeHtml(activity.previous_status || "—")} → ${escapeHtml(activity.status)}</td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>
-      `;
-    };
-
-    document.querySelectorAll(".range-btn").forEach((button) => {
-      button.addEventListener("click", () => {
-        activeRange = button.dataset.range;
-        document.querySelectorAll(".range-btn").forEach((btn) => {
-          btn.classList.toggle("bg-[#ff6b81]", btn === button);
-          btn.classList.toggle("text-white", btn === button);
-          btn.classList.toggle("text-white/55", btn !== button);
-        });
-        loadStats().catch(() => {
-          topPc.textContent = "Impossible de charger les statistiques.";
-          userStatsList.textContent = "Impossible de charger le classement des utilisateurs.";
-        });
-      });
-    });
-
-    filterForm?.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const formData = new FormData(filterForm);
-      const params = new URLSearchParams();
-      const startValue = formData.get("start");
-      const endValue = formData.get("end");
-      const pcIdValue = formData.get("pc_id");
-      const userValue = formData.get("user");
-
-      if (startValue) params.set("start", new Date(startValue).toISOString());
-      if (endValue) params.set("end", new Date(endValue).toISOString());
-      if (pcIdValue) params.set("pc_id", String(pcIdValue));
-      if (userValue) params.set("user", String(userValue));
-
-      const response = await fetch(`/api/admin/pcs/sessions?${params.toString()}`, {
-        credentials: "include",
-      });
-      if (redirectIfForbidden(response)) return;
-      const data = await response.json();
-      renderSessions(data.sessions || []);
-      renderActivities(data.activities || []);
-    });
-
-    setDefaultPeriod();
-    document.querySelector('.range-btn[data-range="week"]')?.classList.add("bg-[#ff6b81]", "text-white");
-    loadStats().catch(() => {
-      topPc.textContent = "Impossible de charger les statistiques.";
-      userStatsList.textContent = "Impossible de charger le classement des utilisateurs.";
-    });
-  </script>
+    <p class="muted" id="stats-period" role="status">Chargement…</p>
+  </div>
+  <div class="rankings">
+    <section class="panel">
+      <h2>Postes les plus utilisés</h2>
+      <ol id="stats-list" aria-label="Classement des postes"></ol>
+      <button class="more" aria-controls="stats-list" aria-expanded="false" hidden>Voir tout le classement</button>
+    </section>
+    <section class="panel">
+      <h2>Utilisateurs les plus actifs</h2>
+      <ol id="user-stats-list" aria-label="Classement des utilisateurs"></ol>
+      <button class="more" aria-controls="user-stats-list" aria-expanded="false" hidden>Voir tout le classement</button>
+    </section>
+    <template id="row">
+      <li>
+        <div><strong></strong><span></span></div>
+        <meter min="0" max="1" value="0" aria-hidden="true"></meter>
+        <small></small>
+      </li>
+    </template>
+  </div>
+  <section class="panel history">
+    <h2>Historique</h2>
+    <p class="muted">Les heures suivent le fuseau de ton appareil. Seules les dates sont obligatoires.</p>
+    <form id="session-filter">
+      <label>Début<input id="start" name="start" type="datetime-local" required /></label>
+      <label>Fin<input id="end" name="end" type="datetime-local" required /></label>
+      <label>Poste<input name="pc_id" type="text" maxlength="64" placeholder="N° du PC" autocomplete="off" /></label>
+      <label>Utilisateur<input name="user" type="text" maxlength="255" placeholder="Identifiant" autocomplete="off" /></label>
+      <button type="submit" class="button primary">Rechercher</button>
+    </form>
+    <p id="feedback" role="status" class="notice"></p>
+    <section id="results" hidden>
+      <h3>Sessions</h3>
+      <div id="session-results"></div>
+      <h3>Changements d’état</h3>
+      <div id="activity-results"></div>
+    </section>
+  </section>
 </Layout>
+<script>
+  import { api } from "../session";
+
+  type Usage = {
+    total_active_seconds: number;
+    session_count: number;
+    pc_id: string;
+    distinct_user_count: number;
+    username: string;
+    longest_session_seconds: number;
+    pc_count: number;
+  };
+
+  const stats = document.getElementById("stats-list")!;
+  const users = document.getElementById("user-stats-list")!;
+  const period = document.getElementById("stats-period")!;
+  const template = document.querySelector<HTMLTemplateElement>("#row")!;
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-range]");
+  const date = new Intl.DateTimeFormat("fr-BE", { dateStyle: "short", timeStyle: "short" });
+  const timestamp = (value: string) => date.format(new Date(value));
+  const duration = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    if (!mins) return seconds + " s";
+    return mins < 60 ? mins + " min" : Math.floor(mins / 60) + " h " + String(mins % 60).padStart(2, "0");
+  };
+  const quantity = (n: number, label: string) => n + " " + label + (n > 1 ? "s" : "");
+
+  function rank(list: HTMLElement, rows: Usage[]) {
+    list.replaceChildren();
+    const more = list.nextElementSibling as HTMLButtonElement;
+    more.hidden = rows.length <= 3;
+    more.setAttribute("aria-expanded", "false");
+    more.textContent = "Voir tout le classement";
+    list.classList.add("compact");
+    if (!rows.length) {
+      list.textContent = "Aucune activité pendant cette période.";
+      return;
+    }
+    const max = rows[0].total_active_seconds || 1;
+    for (const row of rows) {
+      const item = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      item.querySelector("strong")!.textContent = list === stats ? "PC " + row.pc_id : row.username;
+      item.querySelector("span")!.textContent = duration(row.total_active_seconds);
+      item.querySelector("meter")!.value = row.total_active_seconds / max;
+      const more = list === stats
+        ? quantity(row.distinct_user_count, "utilisateur")
+        : row.pc_count + " PC · session la plus longue " + duration(row.longest_session_seconds);
+      item.querySelector("small")!.textContent = quantity(row.session_count, "session") + " · " + more;
+      list.append(item);
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>(".more").forEach(button => {
+    button.addEventListener("click", () => {
+      const compact = button.previousElementSibling!.classList.toggle("compact");
+      button.setAttribute("aria-expanded", String(!compact));
+      button.textContent = compact ? "Voir tout le classement" : "Voir les 3 premiers";
+    });
+  });
+  async function loadStats(range: string) {
+    for (const button of buttons) {
+      button.disabled = true;
+      button.setAttribute("aria-pressed", String(button.dataset.range === range));
+    }
+    period.textContent = "Chargement…";
+    try {
+      const data = await api("/api/admin/pcs/stats?range=" + range);
+      period.textContent = "Du " + timestamp(data.period.start) + " au " + timestamp(data.period.end);
+      rank(stats, data.pcs);
+      rank(users, data.users);
+    } catch {
+      period.textContent = "Classements indisponibles. Sélectionne une période pour réessayer.";
+      stats.replaceChildren();
+      users.replaceChildren();
+      document.querySelectorAll<HTMLButtonElement>(".more").forEach(button => button.hidden = true);
+    } finally {
+      buttons.forEach(button => button.disabled = false);
+    }
+  }
+
+  function table(id: string, labels: string[], rows: string[][]) {
+    const root = document.getElementById(id)!;
+    root.replaceChildren();
+    if (!rows.length) {
+      root.textContent = "Aucun résultat sur cette période.";
+      return;
+    }
+    const table = document.createElement("table");
+    const header = table.createTHead().insertRow();
+    for (const label of labels) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      header.append(th);
+    }
+    const body = table.createTBody();
+    for (const values of rows) {
+      const tr = body.insertRow();
+      values.forEach((value, i) => {
+        const cell = tr.insertCell();
+        cell.dataset.label = labels[i];
+        cell.textContent = value;
+      });
+    }
+    root.append(table);
+  }
+
+  const statusLabel = (value: string) => {
+    const labels: Record<string, string> = { active: "Actif", actif: "Actif", verrouille: "Verrouillé", locked: "Verrouillé", offline: "Hors ligne" };
+    return labels[value?.toLowerCase()] ?? (value || "—");
+  };
+
+  const form = document.querySelector<HTMLFormElement>("#session-filter")!;
+  const results = document.getElementById("results")!;
+  const feedback = document.getElementById("feedback")!;
+  const start = document.querySelector<HTMLInputElement>("#start")!;
+  const end = document.querySelector<HTMLInputElement>("#end")!;
+  const localTime = (date: Date) => new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  start.value = localTime(new Date(Date.now() - 12 * 3600000));
+  end.value = localTime(new Date());
+  form.addEventListener("input", () => {
+    end.setCustomValidity("");
+    results.hidden = true;
+    feedback.textContent = "";
+  });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const from = new Date(start.value), to = new Date(end.value);
+    if (!(to > from)) {
+      end.setCustomValidity("La fin doit être postérieure au début.");
+      end.reportValidity();
+      return;
+    }
+    const params = new URLSearchParams({ start: from.toISOString(), end: to.toISOString() });
+    const data = new FormData(form);
+    for (const field of ["pc_id", "user"]) {
+      const value = String(data.get(field) || "").trim();
+      if (value) params.set(field, value);
+    }
+    results.hidden = true;
+    feedback.textContent = "Recherche…";
+    const controls = form.querySelectorAll("input, button");
+    controls.forEach(control => control.setAttribute("disabled", ""));
+    try {
+      const { sessions, activities } = await api("/api/admin/pcs/sessions?" + params);
+      table("session-results", ["Poste", "Utilisateur", "Début", "Fin", "Durée sur la période"],
+        sessions.map((s: Record<string, string>) => [
+          "PC " + s.pc_id, s.username, timestamp(s.started_at), s.ended_at ? timestamp(s.ended_at) : "En cours",
+          duration(Number(s.overlap_seconds)),
+        ]));
+      table("activity-results", ["Détection", "Poste", "Ancien utilisateur", "Utilisateur", "État"],
+        activities.map((s: Record<string, string>) => [
+          timestamp(s.occurred_at), "PC " + s.pc_id, s.previous_username || "—", s.username || "—",
+          statusLabel(s.previous_status) + " → " + statusLabel(s.status),
+        ]));
+      const limit = sessions.length === 500 || activities.length === 500 ? " · 500 lignes maximum par liste" : "";
+      feedback.textContent = quantity(sessions.length, "session") + " · " + quantity(activities.length, "changement") + limit;
+      results.hidden = false;
+    } catch {
+      feedback.textContent = "Recherche indisponible. Vérifie les filtres et réessaie.";
+    } finally {
+      controls.forEach(control => control.removeAttribute("disabled"));
+    }
+  });
+  buttons.forEach(button => button.addEventListener("click", () => loadStats(button.dataset.range!)));
+  loadStats("week");
+</script>
+<style>
+  .period, .period div, li > div { display: flex; align-items: center; }
+  .period { gap: 12px 18px; margin-bottom: 20px; flex-wrap: wrap; }
+  .period div { border: 1px solid var(--line); padding: 3px; border-radius: 14px; }
+  [aria-pressed=true] { background: var(--coral); color: var(--bg); }
+  .rankings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  ol { margin-top: 16px; font-size: .88rem; color: var(--soft); }
+  .compact li:nth-child(n+4) { display: none; }
+  .more { font-size: .86rem; font-weight: 600; min-height: 44px; color: var(--coral); }
+  .more:hover { text-decoration: underline; }
+  li { padding-block: 12px; }
+  li + li { border-top: 1px solid var(--line); }
+  li > div { justify-content: space-between; gap: 12px; color: var(--text); }
+  li span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  meter { display: block; width: 100%; height: 12px; margin-block: 5px; background: none; }
+  meter::-webkit-meter-bar { background: #2f3c5a; border: 0; }
+  meter::-webkit-meter-optimum-value { background: var(--coral); border-radius: 6px; }
+  #user-stats-list meter::-webkit-meter-optimum-value { background: var(--active); }
+  small { font-size: .77rem; }
+  .history { margin-top: 20px; }
+  .history .muted { margin: 6px 0 18px; }
+  form { display: grid; grid-template-columns: 1.65fr 1.65fr 1fr 1.15fr auto; gap: 14px; align-items: end; }
+  label { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 6px; color: var(--soft); font-size: .86rem; }
+  button[type=submit] { min-height: 46px; }
+  h3 { font-size: 1.08rem; margin-block: 22px 10px; }
+  #results { color: var(--soft); font-size: .875rem; }
+  #results h3 { color: var(--text); }
+  #results :global(table) { width: 100%; text-align: left; }
+  #results :global(th), #results :global(td) { padding: 12px 8px; border-bottom: 1px solid var(--line); }
+  #results :global(td) { color: var(--text); }
+  @media (max-width: 1090px) {
+    form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    form button { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    .rankings { grid-template-columns: 1fr; gap: 12px; }
+    #results :global(thead) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #results :global(tr) { display: block; padding-block: 8px; border-top: 1px solid var(--line); }
+    #results :global(td) { display: grid; grid-template-columns: 45% 1fr; gap: 8px; padding: 5px 0; text-align: right; border: none; }
+    #results :global(td)::before { content: attr(data-label); text-align: left; color: var(--soft); }
+  }
+  @media (max-width: 580px) {
+    form { grid-template-columns: minmax(0, 1fr); }
+    .period .muted { font-size: .78rem; }
+  }
+</style>

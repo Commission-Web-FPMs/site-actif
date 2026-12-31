@@ -1,8 +1,6 @@
 {
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
-    "jsx": "react-jsx",
-    "jsxImportSource": "react",
     "baseUrl": ".",
     "paths": {
       "@components/*": ["src/components/*"],
@@ -13,5 +11,5 @@
       "@icons/*": ["src/icons/*"]
     }
   },
-  "include": ["src/**/*.d.ts", "src/**/*.ts", "src/**/*.astro", "src/components/RequestPasswordReset.tsx"]
+  "include": ["src/**/*.d.ts", "src/**/*.ts", "src/**/*.astro"]
 }

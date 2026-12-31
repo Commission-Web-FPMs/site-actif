@@ -1,6 +1,8 @@
 ---
 import Footer from "@components/Footer.astro";
 import Nav from "@components/Nav.astro";
+import "@fontsource/poppins/latin-400.css";
+import "@fontsource/poppins/latin-600.css";
 import "@styles/base.css";
 import "@styles/style.css";
 
@@ -9,13 +11,13 @@ const description = "Disponibilité et activité des postes du Magellan.";
 ---
 
 <!doctype html>
-<html lang="fr-BE" class="scroll-p-24 scroll-smooth lg:scroll-p-[8.5rem]">
+<html lang="fr-BE">
   <head>
     <meta charset="utf-8" />
     <meta name="title" content={title} />
     <meta name="description" content={description} />
     <meta name="author" content="Commission Web FPMs" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0f1730" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,31 +29,34 @@ const description = "Disponibilité et activité des postes du Magellan.";
     <meta name="generator" content={Astro.generator} />
     <meta name="robots" content="noindex,nofollow" />
 
-    <title>{title}</title>
+    <title>{title} · Magellan</title>
     <meta name="og:title" content={title} />
     <meta name="og:description" content={description} />
     <meta name="og:type" content="website" />
     <meta name="og:locale" content="be_FR" />
     <meta name="og:site_name" content="Monitoring Magellan" />
   </head>
-  <body class="antialiased">
-    <p id="validation-notice" hidden class="bg-yellow-100 p-2 text-center text-sm text-slate-950">
-      Environnement de validation. Les données sont fictives et les modifications sont désactivées.
-    </p>
+  <body>
+    <a class="skip" href="#content">Aller au contenu</a>
+    <p id="validation-notice" hidden>Mode test · données fictives en lecture seule</p>
     <Nav />
-    <main>
+    <main class="wrap" id="content">
       <slot />
     </main>
     <Footer />
-    <script is:inline>
-      fetch("/api/health").then(res => res.json()).then(data => {
-        if (data.validation) document.getElementById("validation-notice").hidden = false;
-      }).catch(() => {});
+    <script>
+      import { validation } from "../session";
+      validation.then(test => {
+        if (test) document.getElementById("validation-notice")!.hidden = false;
+      });
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
           navigator.serviceWorker.register("/sw.js").catch(() => {});
         });
       }
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) location.reload();
+      });
     </script>
   </body>
 </html>

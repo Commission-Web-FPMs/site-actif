@@ -1,13 +1,17 @@
 ---
 import Layout from "@layouts/Layout.astro";
 ---
-
-<Layout title="Accès au monitoring">
-  <main class="min-h-screen bg-[#0b0f1f] px-4 py-12 text-white">
-    <section class="mx-auto max-w-xl rounded-3xl bg-[#16213e] p-6">
-      <h1 class="text-3xl font-semibold">Accéder au monitoring</h1>
-      <p class="my-4">Utilise ton compte de la Fédération. Si tu as déjà un compte sur ce site, demande à la Commission Web de le rattacher pour conserver ton historique.</p>
-      <a href="/api/auth/oidc/login" class="inline-flex rounded-full bg-white px-5 py-3 font-semibold text-[#0f1730]">Continuer avec la Fédé</a>
-    </section>
-  </main>
+<Layout title="Aide à la connexion">
+  <section class="access">
+    <img src="/poste.svg" alt="" width="350" height="186" />
+    <h1>Accéder à Magellan</h1>
+    <p>Tu peux consulter l’état des postes sans te connecter.</p>
+    <div class="panel">
+      <h2>Tu avais déjà un accès ?</h2>
+      <p>Demande à la Commission Web de rattacher ton ancien compte à ton identité Fédé pour conserver ton historique.</p>
+      <h2>Tu dois gérer les postes ?</h2>
+      <p>La Commission Web doit d’abord valider tes droits d’administration.</p>
+    </div>
+    <a class="button primary" href="/api/auth/oidc/login">Continuer avec la Fédé</a>
+  </section>
 </Layout>
