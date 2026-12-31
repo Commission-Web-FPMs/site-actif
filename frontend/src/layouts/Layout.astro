@@ -1,0 +1,57 @@
+---
+import Footer from "@components/Footer.astro";
+import Nav from "@components/Nav.astro";
+import "@styles/base.css";
+import "@styles/style.css";
+
+const { title = "Monitoring Magellan" } = Astro.props;
+const description = "Disponibilité et activité des postes du Magellan.";
+---
+
+<!doctype html>
+<html lang="fr-BE" class="scroll-p-24 scroll-smooth lg:scroll-p-[8.5rem]">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="title" content={title} />
+    <meta name="description" content={description} />
+    <meta name="author" content="Commission Web FPMs" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="theme-color" content="#0f1730" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Monitoring Magellan" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/app-icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="robots" content="noindex,nofollow" />
+
+    <title>{title}</title>
+    <meta name="og:title" content={title} />
+    <meta name="og:description" content={description} />
+    <meta name="og:type" content="website" />
+    <meta name="og:locale" content="be_FR" />
+    <meta name="og:site_name" content="Monitoring Magellan" />
+  </head>
+  <body class="antialiased">
+    <p id="validation-notice" hidden class="bg-yellow-100 p-2 text-center text-sm text-slate-950">
+      Environnement de validation. Les données sont fictives et les modifications sont désactivées.
+    </p>
+    <Nav />
+    <main>
+      <slot />
+    </main>
+    <Footer />
+    <script is:inline>
+      fetch("/api/health").then(res => res.json()).then(data => {
+        if (data.validation) document.getElementById("validation-notice").hidden = false;
+      }).catch(() => {});
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/sw.js").catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>

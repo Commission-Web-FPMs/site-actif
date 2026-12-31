@@ -1,0 +1,213 @@
+---
+import Layout from "@layouts/Layout.astro";
+---
+
+<Layout title="Alertes mail">
+  <main class="min-h-[calc(100vh-120px)] bg-[#08111d] px-4 py-12 text-white">
+    <div class="mx-auto max-w-5xl space-y-8">
+      <header class="rounded-3xl border border-white/10 bg-[radial-gradient(circle_at_top_left,_rgba(255,107,129,0.24),_transparent_28%),linear-gradient(135deg,#0f1c34,#0a1429_60%,#111d33)] p-6 shadow-[0_15px_50px_rgba(0,0,0,0.4)]">
+        <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p class="text-xs uppercase tracking-[0.32em] text-white/45">Notifications</p>
+            <h1 class="mt-2 text-3xl font-semibold">Alertes de connexion utilisateur</h1>
+            <p class="mt-2 max-w-2xl text-sm text-white/68">
+              Sélectionne un ou plusieurs utilisateurs surveillés. Un mail sera envoyé à ton adresse quand ils se connectent ou se déconnectent d’un PC.
+            </p>
+          </div>
+          <a href="/" class="inline-flex rounded-full border border-white/20 px-5 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10">
+            Retour au monitoring
+          </a>
+        </div>
+      </header>
+
+      <section class="grid gap-6 lg:grid-cols-[1.1fr,0.9fr]">
+        <article class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
+          <div class="flex flex-col gap-2">
+            <p class="text-xs uppercase tracking-[0.28em] text-white/45">Destination</p>
+            <h2 class="text-2xl font-semibold">Boîte mail utilisée</h2>
+          </div>
+          <div id="recipient-card" class="mt-5 rounded-2xl border border-white/10 bg-[#0a1322] p-5 text-sm text-white/75">
+            Chargement...
+          </div>
+          <div id="mail-status" class="mt-4 rounded-2xl border border-amber-300/20 bg-amber-400/10 p-4 text-sm text-amber-100 hidden"></div>
+        </article>
+
+        <article class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
+          <p class="text-xs uppercase tracking-[0.28em] text-white/45">Aide</p>
+          <h2 class="mt-2 text-2xl font-semibold">Fonctionnement</h2>
+          <div class="mt-5 space-y-3 text-sm text-white/68">
+            <p>Les noms proposés proviennent des sessions déjà remontées par les PC.</p>
+            <p>Un évènement est envoyé quand une session démarre ou se termine après un heartbeat.</p>
+            <p>Si SMTP n’est pas configuré sur le backend, la sélection reste enregistrée mais aucun mail ne partira.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="rounded-3xl border border-white/10 bg-[#10192c] p-6 shadow-[0_12px_35px_rgba(0,0,0,0.28)]">
+        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <div>
+            <p class="text-xs uppercase tracking-[0.28em] text-white/45">Sélection</p>
+            <h2 class="text-2xl font-semibold">Utilisateurs à surveiller</h2>
+          </div>
+          <button id="save-alerts" type="button" class="inline-flex rounded-2xl bg-[#ff6b81] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+            Enregistrer
+          </button>
+        </div>
+
+        <div id="flash-message" class="mt-5 hidden rounded-2xl border px-4 py-3 text-sm"></div>
+
+        <div id="empty-state" class="mt-6 hidden rounded-2xl border border-white/10 bg-[#0a1322] p-6 text-sm text-white/60">
+          Aucun utilisateur connu pour le moment. Dès qu’un poste remonte une session, tu pourras le sélectionner ici.
+        </div>
+
+        <div id="user-list" class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const headers = {
+      "Content-Type": "application/json",
+    };
+
+    const recipientCard = document.getElementById("recipient-card");
+    const mailStatus = document.getElementById("mail-status");
+    const userList = document.getElementById("user-list");
+    const emptyState = document.getElementById("empty-state");
+    const saveButton = document.getElementById("save-alerts");
+    const flashMessage = document.getElementById("flash-message");
+    const escapeHtml = (value) =>
+      String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char]);
+
+    let selectedUsernames = new Set();
+
+    const showFlash = (message, tone = "success") => {
+      flashMessage.textContent = message;
+      flashMessage.className = `mt-5 rounded-2xl border px-4 py-3 text-sm ${
+        tone === "error"
+          ? "border-red-400/30 bg-red-500/10 text-red-100"
+          : "border-emerald-400/30 bg-emerald-500/10 text-emerald-100"
+      }`;
+      flashMessage.classList.remove("hidden");
+    };
+
+    const renderUsers = (availableUsernames) => {
+      if (!availableUsernames.length) {
+        userList.innerHTML = "";
+        emptyState?.classList.remove("hidden");
+        return;
+      }
+
+      emptyState?.classList.add("hidden");
+      userList.innerHTML = availableUsernames
+        .map(
+          (username) => {
+            const safeUsername = escapeHtml(username);
+            return `
+            <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 bg-[#0a1322] p-4 transition hover:border-[#ff6b81]/40 hover:bg-[#10192c]">
+              <input
+                type="checkbox"
+                value="${safeUsername}"
+                class="mt-1 h-4 w-4 rounded border-white/20 bg-transparent text-[#ff6b81] focus:ring-[#ff6b81]"
+                ${selectedUsernames.has(username) ? "checked" : ""}
+              />
+              <span>
+                <span class="block text-base font-semibold text-white">${safeUsername}</span>
+                <span class="mt-1 block text-sm text-white/55">Reçoit un mail à chaque connexion et déconnexion détectée.</span>
+              </span>
+            </label>
+          `;
+          }
+        )
+        .join("");
+
+      userList.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+        input.addEventListener("change", (event) => {
+          const target = event.currentTarget;
+          if (!(target instanceof HTMLInputElement)) return;
+          if (target.checked) {
+            selectedUsernames.add(target.value);
+          } else {
+            selectedUsernames.delete(target.value);
+          }
+        });
+      });
+    };
+
+    const loadAlerts = async () => {
+      const response = await fetch("/api/alerts/user-activity", {
+        credentials: "include",
+        headers,
+      });
+
+      if (response.status === 401) {
+        window.location.href = "/login?next=/notifications";
+        return;
+      }
+      if (response.status === 403) {
+        window.location.href = "/";
+        return;
+      }
+
+      const data = await response.json();
+      selectedUsernames = new Set(data.selected_usernames || []);
+
+      recipientCard.textContent = data.recipient_email
+        ? `Les notifications seront envoyées à ${data.recipient_email}.`
+        : "Aucune adresse destinataire disponible.";
+
+      if (!data.mail_enabled) {
+        mailStatus.textContent = "SMTP n'est pas configuré côté backend. Les sélections seront enregistrées mais aucun mail ne sera envoyé tant que la configuration mail n'est pas renseignée.";
+        mailStatus.classList.remove("hidden");
+      } else {
+        mailStatus.classList.add("hidden");
+      }
+
+      renderUsers(data.available_usernames || []);
+    };
+
+    saveButton?.addEventListener("click", async () => {
+      saveButton.setAttribute("disabled", "disabled");
+      try {
+        const response = await fetch("/api/alerts/user-activity", {
+          method: "PUT",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({
+            usernames: Array.from(selectedUsernames),
+          }),
+        });
+
+        if (response.status === 401) {
+          window.location.href = "/login?next=/notifications";
+          return;
+        }
+        if (response.status === 403) {
+          window.location.href = "/";
+          return;
+        }
+
+        if (!response.ok) {
+          showFlash("Impossible d'enregistrer les alertes.", "error");
+          return;
+        }
+
+        showFlash("Alertes enregistrées.");
+      } catch {
+        showFlash("Impossible d'enregistrer les alertes.", "error");
+      } finally {
+        saveButton.removeAttribute("disabled");
+      }
+    });
+
+    loadAlerts().catch(() => {
+      showFlash("Impossible de charger la configuration des alertes.", "error");
+    });
+  </script>
+</Layout>

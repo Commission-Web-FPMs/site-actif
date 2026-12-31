@@ -1,0 +1,44 @@
+---
+import Layout from "@layouts/Layout.astro";
+---
+
+<Layout title="Connexion">
+  <main class="min-h-[calc(100vh-120px)] bg-[#0b0f1f] px-4 py-12 text-white">
+    <div class="mx-auto max-w-4xl space-y-8">
+      <header class="rounded-3xl border border-white/10 bg-gradient-to-r from-[#141f44] via-[#111b36] to-[#141f44] p-6 shadow-[0_10px_40px_rgba(10,10,30,0.6)]">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+
+            <h1 class="text-3xl font-semibold">Connexion sécurisée</h1>
+            <p class="text-sm text-white/70">
+              Utilise ton compte de la Fédération pour accéder au monitoring.
+            </p>
+          </div>
+          <a
+            href="/"
+            class="inline-flex items-center rounded-full border border-white/20 px-5 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
+          >
+            ← Retour au tableau
+          </a>
+        </div>
+      </header>
+
+      <section class="rounded-3xl border border-white/10 bg-[#16213e] p-6 shadow-[0_15px_45px_rgba(8,8,20,0.65)]">
+        <p id="login-error" role="alert" class="mb-4 text-red-200" hidden></p>
+        <a href="/api/auth/oidc/login" class="inline-flex rounded-full bg-white px-5 py-3 font-semibold text-[#0f1730]">
+          Se connecter avec la Fédé
+        </a>
+      </section>
+    </div>
+  </main>
+  <script>
+    const error = new URLSearchParams(location.search).get("error");
+    const message = document.getElementById("login-error");
+    if (message && error) {
+      message.hidden = false;
+      message.textContent = error === "access"
+        ? "Ton compte n’est pas encore rattaché à ce site. Contacte la Commission Web."
+        : "La connexion a échoué. Recommence depuis cette page.";
+    }
+  </script>
+</Layout>

@@ -1,0 +1,213 @@
+---
+import Layout from "@layouts/Layout.astro";
+---
+
+<Layout title="Monitoring Magellan">
+  <main class="min-h-[calc(100vh-120px)] bg-[#0b0f1f] px-4 py-12 text-white">
+    <div class="mx-auto max-w-6xl space-y-8">
+      <header class="rounded-3xl border border-white/10 bg-gradient-to-r from-[#141f44] via-[#111b36] to-[#141f44] p-6 shadow-[0_10px_40px_rgba(10,10,30,0.6)]">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <p class="text-xs uppercase tracking-[0.35em] text-white/50">Surveillance auto</p>
+            <h1 class="text-3xl font-semibold">Monitoring du Magellan</h1>
+            <p class="text-sm text-white/70">
+              Connecte-toi pour surveiller l’activité des PC du local.
+            </p>
+          </div>
+          <div id="user-actions" class="flex flex-wrap gap-3">
+            <a class="rounded-full bg-[#ff6b81] px-6 py-2 text-sm font-semibold text-white shadow-lg transition hover:opacity-80" href="/login">Connexion</a>
+            <a class="rounded-full border border-white/30 px-6 py-2 text-sm font-semibold text-white hover:bg-white/10" href="/register">Demander un accès</a>
+          </div>
+        </div>
+      </header>
+
+      <section class="rounded-3xl border border-white/10 bg-[#16213e] p-6 shadow-[0_15px_45px_rgba(8,8,20,0.65)] space-y-6">
+        <div id="user-info" class="hidden flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-gradient-to-r from-[#1a2448] via-[#111832] to-transparent p-4 text-sm">
+          <div class="flex flex-col gap-1 text-white/80">
+            <span class="text-xs uppercase tracking-[0.3em] text-white/40">Session active</span>
+            <p class="m-0 text-lg font-semibold text-white">
+              <strong id="user-email"></strong>
+              <small id="user-id" class="ml-2 text-sm text-white/60"></small>
+            </p>
+          </div>
+          <span id="user-role" class="rounded-full border border-white/20 bg-white/10 px-4 py-1 text-xs font-semibold uppercase tracking-wide text-white"></span>
+        </div>
+
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <p class="text-xs uppercase tracking-[0.28em] text-white/45">Etat courant</p>
+            <h2 class="text-xl font-semibold">Parc monitoré</h2>
+          </div>
+          <p class="text-sm text-white/55">Actualisation toutes les 15 secondes</p>
+        </div>
+
+        <div id="pc-grid" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">Chargement...</div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const escapeHtml = (value) =>
+      String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char]);
+
+
+    let canSeeNames = false;
+    const grid = document.getElementById("pc-grid");
+    grid?.classList.add("grid", "gap-6", "sm:grid-cols-2", "xl:grid-cols-3");
+
+    const buildLogoutButton = () => {
+      const logoutBtn = document.createElement("button");
+      logoutBtn.className = "rounded-full bg-[#ff6b81] px-6 py-2 text-sm font-semibold text-white shadow-lg transition hover:opacity-80";
+      logoutBtn.textContent = "Se déconnecter";
+      logoutBtn.addEventListener("click", () => {
+        fetch("/api/auth/logout", { method: "POST", credentials: "include" }).finally(() => {
+          location.reload();
+        });
+      });
+      return logoutBtn;
+    };
+
+    const buildAdminLink = () => {
+      const link = document.createElement("a");
+      link.href = "/admin";
+      link.className = "rounded-full border border-[#ff6b81]/60 px-6 py-2 text-sm font-semibold text-[#ffd3da] transition hover:bg-[#ff6b81]/10";
+      link.textContent = "Statistiques admin";
+      return link;
+    };
+
+    const buildNotificationsLink = () => {
+      const link = document.createElement("a");
+      link.href = "/notifications";
+      link.className = "rounded-full border border-white/30 px-6 py-2 text-sm font-semibold text-white transition hover:bg-white/10";
+      link.textContent = "Alertes mail";
+      return link;
+    };
+
+    fetch("/api/me", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((user) => {
+        const info = document.getElementById("user-info");
+        const email = document.getElementById("user-email");
+        const role = document.getElementById("user-role");
+        const id = document.getElementById("user-id");
+        if (user) {
+          info?.classList.remove("hidden");
+          email.textContent = user.email;
+          role.textContent = user.role;
+          if (id) id.textContent = `User #${user.id}`;
+          const actions = document.getElementById("user-actions");
+          if (actions) {
+            actions.innerHTML = "";
+            if (user.role === "admin") {
+              actions.appendChild(buildNotificationsLink());
+              actions.appendChild(buildAdminLink());
+            }
+            actions.appendChild(buildLogoutButton());
+          }
+          canSeeNames = user.role === "admin";
+        } else {
+          info?.classList.add("hidden");
+          canSeeNames = false;
+        }
+        loadPcs();
+      })
+      .catch(() => {
+        canSeeNames = false;
+        loadPcs();
+      });
+
+    const renderPcs = (pcs) => {
+      if (!grid) return;
+      if (!pcs?.length) {
+        grid.innerHTML = '<div class="rounded-2xl border border-white/10 bg-[#111832] p-6 text-sm text-white/65">Aucun PC n’a encore remonté de données.</div>';
+        return;
+      }
+
+      const maintenant = Date.now();
+      grid.innerHTML = "";
+      pcs.forEach((pc, index) => {
+        if (!pc) return;
+        const estEteint = !pc.lastSeen || maintenant - pc.lastSeen > 120000 || (pc.statut || "").toLowerCase() === "offline";
+        const nomUtilisateur = canSeeNames ? (pc.user || "---") : "---";
+
+        let badgeClasse = "state-badge state-badge--off";
+        let etatTexte = "Éteint";
+        let icone = "fa-power-off";
+        if (!estEteint) {
+          if ((pc.statut || "").toLowerCase() === "verrouille") {
+            badgeClasse = "state-badge state-badge--locked";
+            etatTexte = "Verrouillé";
+            icone = "fa-lock";
+          } else {
+            badgeClasse = "state-badge state-badge--active";
+            etatTexte = "Actif";
+            icone = "fa-user-check";
+          }
+        }
+
+        const card = document.createElement("div");
+        card.className = "rounded-2xl border border-white/10 bg-[#121832] p-5 text-center text-white/80 shadow-lg";
+        card.innerHTML = `
+          <span class="text-lg font-semibold text-white">PC ${escapeHtml(pc.id || index + 1)}</span>
+          <i class="fa ${icone} my-4 block text-3xl text-white"></i>
+          <div class="text-base font-medium text-[#ff6b81]">${escapeHtml(nomUtilisateur)}</div>
+          <div class="mt-2 text-xs uppercase tracking-[0.25em] text-white/40">Statut brut: ${escapeHtml(pc.statut || "unknown")}</div>
+          <span class="${badgeClasse}">${etatTexte}</span>
+        `;
+        grid.appendChild(card);
+      });
+    };
+
+    const loadPcs = () => {
+      fetch("/api/pcs", { credentials: "include" })
+        .then((res) => {
+          if (!res.ok) throw new Error("api_unavailable");
+          return res.json();
+        })
+        .then((data) => renderPcs(data.pcs))
+        .catch(() => {
+          if (grid) grid.textContent = "Impossible de charger l’état des PC.";
+        });
+    };
+
+    window.setInterval(loadPcs, 15000);
+  </script>
+  <style>
+    .state-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 90px;
+      border-radius: 999px;
+      padding: 0.3rem 1.2rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #dbeafe;
+      background: rgba(255, 255, 255, 0.1);
+      margin-top: 1rem;
+    }
+    .state-badge--active {
+      background: rgba(46, 204, 113, 0.2);
+      border-color: rgba(46, 204, 113, 0.5);
+      color: #b8ffd8;
+    }
+    .state-badge--locked {
+      background: rgba(241, 196, 15, 0.2);
+      border-color: rgba(241, 196, 15, 0.5);
+      color: #ffe799;
+    }
+    .state-badge--off {
+      background: rgba(149, 165, 166, 0.2);
+      border-color: rgba(149, 165, 166, 0.4);
+      color: #dfe5e9;
+    }
+  </style>
+</Layout>

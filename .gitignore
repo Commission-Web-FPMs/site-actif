@@ -1,0 +1,14 @@
+.env
+__pycache__
+*.pyc
+node_modules/
+.astro/
+.npm/
+.config/
+.env.*
+*.sql.gz
+*.dump
+*.pem
+*.key
+.venv/
+dist/
