@@ -2,25 +2,50 @@
 import Layout from "@layouts/Layout.astro";
 ---
 <Layout title="Statistiques">
-  <header class="page-intro">
-    <h1>Statistiques</h1>
-    <p>Temps d’activité des postes et des utilisateurs du Magellan.</p>
-  </header>
-  <div class="period">
-    <div role="group" aria-label="Période du classement">
-      <button class="button" data-range="week" aria-pressed="true">7 jours</button>
-      <button class="button" data-range="month" aria-pressed="false">Ce mois</button>
+  <div class="management">
+    <header class="page-intro">
+      <div>
+        <p class="eyebrow">Réservé aux administrateurs</p>
+        <h1>Usage des PC</h1>
+        <p>Classement des postes et des utilisateurs les plus actifs et historique des connexions.</p>
+      </div>
+      <a class="button secondary" href="/">Retour au monitoring</a>
+    </header>
+    <div class="overview">
+      <section class="panel">
+        <div class="period">
+          <div>
+            <p class="eyebrow">Classement</p>
+            <h2>PC les plus utilisés</h2>
+          </div>
+          <div role="group" aria-label="Période des classements">
+            <button class="button" data-range="week" aria-pressed="true">7 jours</button>
+            <button class="button" data-range="month" aria-pressed="false">Ce mois</button>
+          </div>
+        </div>
+        <p class="muted" id="stats-period" role="status">Chargement…</p>
+        <ol id="stats-list" aria-label="Classement des postes"></ol>
+        <button class="more" aria-controls="stats-list" aria-expanded="false" hidden>Voir tout le classement</button>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">Filtre</p>
+        <h2>Connexions sur une plage</h2>
+        <form id="session-filter">
+          <label>Début<input id="start" name="start" type="datetime-local" required /></label>
+          <label>Fin<input id="end" name="end" type="datetime-local" required /></label>
+          <label>Poste<input name="pc_id" type="text" maxlength="64" placeholder="N° du PC" autocomplete="off" /></label>
+          <label>Utilisateur<input name="user" type="text" maxlength="255" placeholder="Identifiant" autocomplete="off" /></label>
+          <button type="submit" class="button primary">Rechercher</button>
+        </form>
+        <p class="muted">Les heures suivent le fuseau de ton appareil. Seules les dates sont obligatoires.</p>
+        <p id="feedback" role="status" class="notice"></p>
+        <a class="text-link" id="show-results" hidden href="#results">Voir les résultats</a>
+      </section>
     </div>
-    <p class="muted" id="stats-period" role="status">Chargement…</p>
-  </div>
-  <div class="rankings">
-    <section class="panel">
-      <h2>Postes les plus utilisés</h2>
-      <ol id="stats-list" aria-label="Classement des postes"></ol>
-      <button class="more" aria-controls="stats-list" aria-expanded="false" hidden>Voir tout le classement</button>
-    </section>
-    <section class="panel">
-      <h2>Utilisateurs les plus actifs</h2>
+    <section class="panel users">
+      <p class="eyebrow">Classement</p>
+      <h2>Utilisateurs connectés le plus longtemps</h2>
+      <p class="muted">Temps d’activité cumulé sur la période sélectionnée. La plus longue session est également indiquée.</p>
       <ol id="user-stats-list" aria-label="Classement des utilisateurs"></ol>
       <button class="more" aria-controls="user-stats-list" aria-expanded="false" hidden>Voir tout le classement</button>
     </section>
@@ -31,25 +56,20 @@ import Layout from "@layouts/Layout.astro";
         <small></small>
       </li>
     </template>
+    <div id="results" tabindex="-1" hidden>
+      <section class="panel">
+        <p class="eyebrow">Historique</p>
+        <h2>Sessions trouvées</h2>
+        <div id="session-results"></div>
+      </section>
+      <section class="panel">
+        <p class="eyebrow">Journal</p>
+        <h2>Activités des utilisateurs sur les PC</h2>
+        <p class="muted">Les changements d’utilisateur ou d’état sont datés à leur détection par le serveur.</p>
+        <div id="activity-results"></div>
+      </section>
+    </div>
   </div>
-  <section class="panel history">
-    <h2>Historique</h2>
-    <p class="muted">Les heures suivent le fuseau de ton appareil. Seules les dates sont obligatoires.</p>
-    <form id="session-filter">
-      <label>Début<input id="start" name="start" type="datetime-local" required /></label>
-      <label>Fin<input id="end" name="end" type="datetime-local" required /></label>
-      <label>Poste<input name="pc_id" type="text" maxlength="64" placeholder="N° du PC" autocomplete="off" /></label>
-      <label>Utilisateur<input name="user" type="text" maxlength="255" placeholder="Identifiant" autocomplete="off" /></label>
-      <button type="submit" class="button primary">Rechercher</button>
-    </form>
-    <p id="feedback" role="status" class="notice"></p>
-    <section id="results" hidden>
-      <h3>Sessions</h3>
-      <div id="session-results"></div>
-      <h3>Changements d’état</h3>
-      <div id="activity-results"></div>
-    </section>
-  </section>
 </Layout>
 <script>
   import { api } from "../session";
@@ -165,6 +185,7 @@ import Layout from "@layouts/Layout.astro";
 
   const form = document.querySelector<HTMLFormElement>("#session-filter")!;
   const results = document.getElementById("results")!;
+  const showResults = document.getElementById("show-results")!;
   const feedback = document.getElementById("feedback")!;
   const start = document.querySelector<HTMLInputElement>("#start")!;
   const end = document.querySelector<HTMLInputElement>("#end")!;
@@ -173,7 +194,7 @@ import Layout from "@layouts/Layout.astro";
   end.value = localTime(new Date());
   form.addEventListener("input", () => {
     end.setCustomValidity("");
-    results.hidden = true;
+    showResults.hidden = results.hidden = true;
     feedback.textContent = "";
   });
   form.addEventListener("submit", async event => {
@@ -190,7 +211,7 @@ import Layout from "@layouts/Layout.astro";
       const value = String(data.get(field) || "").trim();
       if (value) params.set(field, value);
     }
-    results.hidden = true;
+    showResults.hidden = results.hidden = true;
     feedback.textContent = "Recherche…";
     const controls = form.querySelectorAll("input, button");
     controls.forEach(control => control.setAttribute("disabled", ""));
@@ -208,7 +229,7 @@ import Layout from "@layouts/Layout.astro";
         ]));
       const limit = sessions.length === 500 || activities.length === 500 ? " · 500 lignes maximum par liste" : "";
       feedback.textContent = quantity(sessions.length, "session") + " · " + quantity(activities.length, "changement") + limit;
-      results.hidden = false;
+      showResults.hidden = results.hidden = false;
     } catch {
       feedback.textContent = "Recherche indisponible. Vérifie les filtres et réessaie.";
     } finally {
@@ -219,48 +240,50 @@ import Layout from "@layouts/Layout.astro";
   loadStats("week");
 </script>
 <style>
-  .period, .period div, li > div { display: flex; align-items: center; }
-  .period { gap: 12px 18px; margin-bottom: 20px; flex-wrap: wrap; }
-  .period div { border: 1px solid var(--line); padding: 3px; border-radius: 14px; }
+  .period, [role=group], li > div { display: flex; align-items: center; }
+  .period { gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+  [role=group] { border: 1px solid var(--line); background: #ffffff0d; padding: 4px; border-radius: 999px; }
   [aria-pressed=true] { background: var(--coral); color: var(--bg); }
-  .rankings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-  ol { margin-top: 16px; font-size: .88rem; color: var(--soft); }
+  .overview { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr); gap: 24px; }
+  .users, #results .panel { margin-top: 32px; }
+  .muted { margin-top: 10px; }
+  ol { margin-top: 20px; font-size: .875rem; color: var(--soft); }
   .compact li:nth-child(n+4) { display: none; }
-  .more { font-size: .86rem; font-weight: 600; min-height: 44px; color: var(--coral); }
+  .more { font-size: .875rem; font-weight: 600; min-height: 44px; margin-top: 6px; color: #ff91a2; }
   .more:hover { text-decoration: underline; }
-  li { padding-block: 12px; }
-  li + li { border-top: 1px solid var(--line); }
+  li { border-radius: 16px; border: 1px solid var(--line); background: #0a1322; padding: 16px; }
+  li + li { margin-top: 16px; }
+  #stats-list li:first-child { padding: 20px; border-color: #ff6b8140; background: #ff6b811a; }
   li > div { justify-content: space-between; gap: 12px; color: var(--text); }
   li span { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  meter { display: block; width: 100%; height: 12px; margin-block: 5px; background: none; }
-  meter::-webkit-meter-bar { background: #2f3c5a; border: 0; }
+  meter { display: block; width: 100%; height: 14px; margin-block: 5px; background: none; }
+  meter::-webkit-meter-bar { background: #ffffff1a; border: 0; }
   meter::-webkit-meter-optimum-value { background: var(--coral); border-radius: 6px; }
-  #user-stats-list meter::-webkit-meter-optimum-value { background: var(--active); }
-  small { font-size: .77rem; }
-  .history { margin-top: 20px; }
-  .history .muted { margin: 6px 0 18px; }
-  form { display: grid; grid-template-columns: 1.65fr 1.65fr 1fr 1.15fr auto; gap: 14px; align-items: end; }
-  label { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 6px; color: var(--soft); font-size: .86rem; }
-  button[type=submit] { min-height: 46px; }
-  h3 { font-size: 1.08rem; margin-block: 22px 10px; }
-  #results { color: var(--soft); font-size: .875rem; }
-  #results h3 { color: var(--text); }
-  #results :global(table) { width: 100%; text-align: left; }
-  #results :global(th), #results :global(td) { padding: 12px 8px; border-bottom: 1px solid var(--line); }
+  meter::-moz-meter-bar { background: var(--coral); border-radius: 6px; }
+  small { font-size: .78rem; }
+  form { display: grid; gap: 16px; margin-top: 20px; }
+  label { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 8px; color: var(--soft); font-size: .875rem; }
+  #results { color: var(--soft); font-size: .875rem; scroll-margin-top: 164px; }
+  #results h2 { color: var(--text); }
+  #results .panel > div { margin-top: 20px; }
+  #results :global(table) { width: 100%; text-align: left; background: #0a1322; border-radius: 16px; overflow: hidden; table-layout: fixed; }
+  #results :global(th), #results :global(td) { padding: 12px; border-bottom: 1px solid var(--line); }
   #results :global(td) { color: var(--text); }
-  @media (max-width: 1090px) {
+  @media (max-width: 1023px) {
+    .overview { grid-template-columns: minmax(0, 1fr); }
     form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     form button { grid-column: 1 / -1; }
   }
   @media (max-width: 760px) {
-    .rankings { grid-template-columns: 1fr; gap: 12px; }
+    .overview { gap: 16px; }
+    .users, #results .panel { margin-top: 16px; }
     #results :global(thead) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    #results :global(tr) { display: block; padding-block: 8px; border-top: 1px solid var(--line); }
-    #results :global(td) { display: grid; grid-template-columns: 45% 1fr; gap: 8px; padding: 5px 0; text-align: right; border: none; }
+    #results :global(tr) { display: block; padding: 8px; border-top: 1px solid var(--line); }
+    #results :global(td) { display: grid; grid-template-columns: 45% minmax(0, 1fr); gap: 8px; padding: 5px 0; text-align: right; border: none; }
     #results :global(td)::before { content: attr(data-label); text-align: left; color: var(--soft); }
   }
   @media (max-width: 580px) {
     form { grid-template-columns: minmax(0, 1fr); }
-    .period .muted { font-size: .78rem; }
+    #stats-period { font-size: .78rem; }
   }
 </style>

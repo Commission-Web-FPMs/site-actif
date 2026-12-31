@@ -2,16 +2,20 @@
 import Layout from "@layouts/Layout.astro";
 ---
 <Layout title="Aide à la connexion">
-  <section class="access">
-    <img src="/poste.svg" alt="" width="350" height="186" />
-    <h1>Accéder à Magellan</h1>
-    <p>Tu peux consulter l’état des postes sans te connecter.</p>
-    <div class="panel">
+  <div class="access">
+    <header class="page-intro">
+      <div>
+        <h1>Demander un accès</h1>
+        <p>Tu peux consulter l’état des postes sans te connecter.</p>
+      </div>
+      <a class="button secondary" href="/">← Retour au tableau</a>
+    </header>
+    <section class="panel" aria-label="Accès au monitoring">
       <h2>Tu avais déjà un accès ?</h2>
-      <p>Demande à la Commission Web de rattacher ton ancien compte à ton identité Fédé pour conserver ton historique.</p>
+      <p class="muted">Demande à la Commission Web de rattacher ton ancien compte à ton identité Fédé pour conserver ton historique.</p>
       <h2>Tu dois gérer les postes ?</h2>
-      <p>La Commission Web doit d’abord valider tes droits d’administration.</p>
-    </div>
-    <a class="button primary" href="/api/auth/oidc/login">Continuer avec la Fédé</a>
-  </section>
+      <p class="muted">La Commission Web doit d’abord valider tes droits d’administration.</p>
+      <a class="button primary" href="/api/auth/oidc/login">Continuer avec la Fédé</a>
+    </section>
+  </div>
 </Layout>

@@ -7,25 +7,21 @@ const links = [
 ---
 <header class="masthead">
   <div class="wrap nav-row">
-    <a href="/" class="brand" aria-label="Magellan, accueil">
-      <svg viewBox="0 0 34 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="2" y="3" width="30" height="21" rx="4"/>
-        <path d="M7 15h4l3-6 5 10 3-6h5M17 25v4M10 29h14"/>
-      </svg>
-      Magellan
+    <a href="/" class="brand">
+      Monitoring interne
+      <small>Visualisez l’état des PC</small>
+      <span class="sr-only">Accueil du Magellan</span>
     </a>
     <nav id="admin-nav" hidden aria-label="Navigation principale">
-      {links.map(([href,label]) => <a href={href} aria-current={Astro.url.pathname === href ? "page" : undefined}>{label}</a>)}
+      {links.map(([href,label]) => <a class="button" href={href} aria-current={Astro.url.pathname === href ? "page" : undefined}>{label}</a>)}
     </nav>
     {["/login/", "/register/"].includes(Astro.url.pathname) && (
       <a id="back-home" class="button secondary" href="/">Voir les postes</a>
     )}
-    <a hidden={["/login/", "/register/"].includes(Astro.url.pathname)} id="sign-in" href="/login/" class="button primary">
-      Connexion
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M14 4h6v16h-6M3 12h12m-5-5 5 5-5 5"/>
-      </svg>
-    </a>
+    <div hidden={["/login/", "/register/"].includes(Astro.url.pathname)} id="sign-in" class="guest-links">
+      <a href="/login/" class="button secondary">Connexion</a>
+      <a href="/register/" class="button light">Demander un accès</a>
+    </div>
     <details id="account" hidden>
       <summary>Mon compte</summary>
       <div class="account-menu panel">

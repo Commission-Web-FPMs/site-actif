@@ -1,4 +1,4 @@
-const CACHE_NAME = "monitoring-magellan-v4";
+const CACHE_NAME = "monitoring-magellan-v5";
 const STATIC_ASSETS = [
   "/",
   "/manifest.webmanifest",

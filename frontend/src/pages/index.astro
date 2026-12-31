@@ -4,12 +4,29 @@ const filters = [
   ["all", "Tous"], ["active", "Actifs"], ["locked", "Verrouillés"], ["offline", "Hors ligne"],
 ];
 ---
-<Layout title="État des postes">
-  <div class="overview">
+<Layout title="Monitoring du Magellan">
+  <header class="page-intro">
     <div>
-      <h1>État des postes</h1>
+      <p class="eyebrow">Surveillance auto</p>
+      <h1>Monitoring du Magellan</h1>
+      <p id="description">Connecte-toi pour surveiller l’activité des PC du local.</p>
+    </div>
+    <div id="user-actions">
+      <a class="button primary" href="/login/">Connexion</a>
+      <a class="button secondary" href="/register/">Demander un accès</a>
+    </div>
+  </header>
+  <section class="panel" aria-labelledby="park">
+    <div class="overview">
+      <div>
+        <p class="eyebrow">État courant</p>
+        <h2 id="park">Parc monitoré</h2>
+      </div>
       <div class="last-refresh">
-        <span id="last-refresh">Chargement…</span>
+        <p>
+          <span class="frequency">Actualisation toutes les 15 secondes</span>
+          <span id="last-refresh">Chargement…</span>
+        </p>
         <button id="refresh" aria-label="Actualiser les postes" title="Actualiser les postes">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>
@@ -17,9 +34,6 @@ const filters = [
         </button>
       </div>
     </div>
-    <img src="/poste.svg" alt="" width="350" height="186" />
-  </div>
-  <section aria-label="Postes du Magellan">
     <div class="controls">
       <div class="filters" role="group" aria-label="Filtrer par état">
         {filters.map(([id, label]) => (
@@ -48,18 +62,17 @@ const filters = [
             </svg>
             <span class="pc-data">
               <strong class="name"></strong>
-              <span class="state"></span>
               <span class="username" hidden></span>
+              <span class="raw"></span>
+              <span class="state"></span>
             </span>
           </summary>
           <div class="detail">
             <span class="seen"></span>
-            <span class="raw"></span>
           </div>
         </details>
       </li>
     </template>
-    <p class="frequency">Mise à jour automatique toutes les 15 secondes.</p>
   </section>
 </Layout>
 <script>
@@ -79,6 +92,12 @@ const filters = [
   let loaded = false;
   let polling: number | undefined;
   const cards = new Map<string, HTMLElement>();
+
+  account.then(user => {
+    if (!user) return;
+    document.getElementById("user-actions")!.hidden = true;
+    document.getElementById("description")!.textContent = "Surveille l’activité des PC du local.";
+  });
 
   function applyFilters() {
     const query = search.value.toLowerCase().trim().replace(/^pc\s*/, "");
@@ -117,7 +136,8 @@ const filters = [
       user.textContent = user.hidden ? "" : pc.user;
       card.querySelector(".seen")!.textContent = pc.lastSeen
         ? "Dernier signal le " + timestamp.format(pc.lastSeen) : "Aucun signal reçu.";
-      card.querySelector(".raw")!.textContent = "État transmis · " + (pc.statut || "inconnu");
+      card.querySelector(".raw")!.textContent =
+        (old ? "Dernier état · " : "Statut brut · ") + (pc.statut || "inconnu");
       if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] ?? null);
     });
     filters.forEach(button => {
@@ -165,67 +185,88 @@ const filters = [
   load();
 </script>
 <style>
-  .overview, .controls, .filters, .filters button, .last-refresh, summary { display: flex; align-items: center; }
+  .page-intro .eyebrow { letter-spacing: .35em; }
+  #user-actions, .overview, .controls, .filters, .filters button, .last-refresh, summary { display: flex; align-items: center; }
+  #user-actions { flex-wrap: wrap; gap: 12px; }
+  #user-actions .button { padding-inline: 24px; }
   .overview, .controls { justify-content: space-between; gap: 16px; }
-  .overview { margin: -22px 0 20px; }
-  .overview img { width: min(32%, 304px); height: auto; }
-  .last-refresh { color: var(--soft); font-size: .9rem; margin-top: 6px; gap: 4px; font-variant-numeric: tabular-nums; }
+  #park { font-size: 1.25rem; line-height: 1.4; }
+  .last-refresh { color: var(--soft); font-size: .875rem; gap: 4px; font-variant-numeric: tabular-nums; text-align: right; }
+  .last-refresh span { display: block; }
+  #last-refresh { font-size: .8rem; }
   #refresh { display: grid; place-items: center; width: 44px; height: 44px; color: var(--coral); }
-  .controls { margin-bottom: 20px; }
-  .filters { gap: 8px; }
-  .filters button { gap: 10px; min-height: 46px; font-size: .9rem; color: var(--soft); border-radius: 12px; padding: 8px 14px; }
+  .controls { margin-block: 18px 24px; }
+  .filters { gap: 5px; }
+  .filters button { gap: 8px; min-height: 44px; font-size: .875rem; color: var(--soft); border-radius: 999px; padding: 8px 14px; }
   .filters button:hover { color: var(--text); }
-  .filters button[aria-pressed=true] { color: var(--text); background: #222e4c; }
-  .filters span { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--coral); }
-  [data-state=active], [data-filter=active] span { --status: var(--active); }
-  [data-state=locked], [data-filter=locked] span { --status: var(--locked); }
-  [data-state=offline], [data-filter=offline] span { --status: var(--offline); }
+  .filters button[aria-pressed=true] { color: var(--text); background: #ffffff1a; }
+  .filters span { font-weight: 600; font-variant-numeric: tabular-nums; color: #ff91a2; }
+  [data-state=active], [data-filter=active] span { --status: var(--active); --rgb: 46 204 113; }
+  [data-state=locked], [data-filter=locked] span { --status: var(--locked); --rgb: 241 196 15; }
+  [data-state=offline], [data-filter=offline] span { --status: var(--offline); --rgb: 149 165 166; }
   [data-filter]:not([data-filter=all]) span { color: var(--status); }
   .search { position: relative; width: 242px; }
-  .search svg { position: absolute; top: 14px; left: 14px; color: var(--soft); }
-  #query { font-size: 1rem; padding-left: 42px; background: #10172a; border-color: #313e5d; }
-  .pcs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(224px,100%),1fr)); gap: 14px; align-items: start; }
-  details { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow-wrap: anywhere; }
-  details[open], details:hover { border-color: #526183; }
-  summary { position: relative; list-style: none; gap: 18px; min-height: 104px; padding: 20px 34px 20px 22px; }
+  .search svg { position: absolute; top: 13px; left: 14px; color: var(--soft); }
+  #query { height: 44px; padding-left: 42px; background: #121832; border-radius: 999px; }
+  .pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }
+  details { background: #121832; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 15px -3px #0002; }
+  details[open], details:hover { border-color: #687694; }
+  summary { position: relative; list-style: none; flex-direction: column; padding: 20px; text-align: center; }
   summary::-webkit-details-marker { display: none; }
-  summary::after { content: ""; position: absolute; right: 20px; width: 8px; height: 8px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  summary::after { content: ""; position: absolute; right: 20px; top: 22px; width: 8px; height: 8px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   details[open] summary::after { transform: rotate(225deg); }
-  .pc-data { display: grid; gap: 2px; min-width: 0; }
-  .name { font-size: 1.16rem; letter-spacing: -.025em; }
-  .state, .monitor { color: var(--status); flex: none; }
-  .state { font-size: .86rem; }
-  .username { font-size: .8rem; color: var(--soft); }
+  .pc-data { display: contents; }
+  .name { order: -1; font-size: 1.125rem; line-height: 1.56; padding-inline: 10px; }
+  .monitor { color: var(--text); width: 32px; height: 32px; margin-block: 12px; }
+  .username { font-size: 1rem; color: #ff91a2; }
+  .raw { margin-top: 8px; text-transform: uppercase; letter-spacing: .2em; font-size: .75rem; color: var(--soft); }
+  .state {
+    min-width: 90px; border-radius: 999px; padding: .3rem 1.2rem; margin-top: 16px;
+    font-size: .85rem; font-weight: 600; letter-spacing: .05em; color: var(--status);
+    background: rgb(var(--rgb) / 20%); border: 1px solid rgb(var(--rgb) / 50%);
+  }
   .monitor :is(.active,.locked,.offline) { display: none; }
   [data-state=active] .active, [data-state=locked] .locked, [data-state=offline] .offline { display: block; }
-  .detail { display: grid; gap: 4px; margin: 0 18px; color: var(--soft); border-top: 1px solid var(--line); padding-block: 14px; font-size: .8rem; }
-  .frequency { margin-top: 22px; font-size: .8rem; color: var(--soft); }
-  @media (max-width: 860px) {
+  .detail { margin: 0 18px; color: var(--soft); border-top: 1px solid var(--line); padding-block: 14px; font-size: .8rem; text-align: center; }
+  @media (max-width: 1023px) {
+    .pcs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #user-actions .button { padding-inline: 16px; }
+  }
+  @media (max-width: 880px) {
     .controls { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 16px; }
     .filters { justify-content: space-between; }
     .search { width: 100%; }
   }
   @media (max-width: 660px) {
-    .overview { gap: 0; margin: 0 0 14px; }
-    .overview h1 { font-size: clamp(1.38rem, 6vw, 1.8rem); }
-    .overview img { width: 40%; }
-    .last-refresh { font-size: .75rem; margin: 0; }
+    .overview { flex-wrap: wrap; gap: 6px; }
+    #park { font-size: 1.1rem; }
+    .last-refresh { margin-left: auto; gap: 0; }
+    #last-refresh { font-size: .72rem; }
+    .frequency { font-size: .7rem; }
     .filters { display: grid; grid-template-columns: .75fr .9fr 1.2fr 1.13fr; gap: 2px; }
-    .filters button { padding: 5px 2px; font-size: clamp(.65rem, 3vw, .84rem); flex-direction: column-reverse; gap: 0; }
+    .filters button { padding: 5px 2px; font-size: clamp(.65rem, 3vw, .84rem); border-radius: 12px; flex-direction: column-reverse; gap: 0; }
     .filters span { font-size: 1.15rem; }
-    .pcs { grid-template-columns: 1fr 1fr; gap: 10px; }
-    .pcs li { min-width: 0; }
-    summary { gap: 12px; padding: 14px; min-height: 88px; }
-    summary::after { right: 12px; top: 13px; width: 6px; height: 6px; }
-    .monitor { width: 30px; height: 30px; }
+    .pcs { gap: 10px; }
+    summary { padding: 12px 6px; }
+    summary::after { right: 12px; top: 16px; width: 6px; height: 6px; }
+    .monitor { width: 25px; height: 25px; margin-block: 6px; }
     .name { font-size: 1rem; }
-    .state, .detail, .frequency { font-size: .76rem; }
-    .detail { margin-inline: 12px; }
+    .username { font-size: .8rem; }
+    .state { font-size: .76rem; min-width: 0; margin-top: 4px; padding: 3px 8px; }
+    .raw { display: none; }
+    details[open] .raw { display: block; font-size: .7rem; text-transform: none; letter-spacing: normal; margin: 0; }
+    .detail { font-size: .76rem; margin-inline: 8px; }
+  }
+  @media (max-width: 520px) {
+    #user-actions { gap: 8px; width: 100%; }
+    #user-actions .button { padding-inline: 12px; font-size: .8rem; }
+    .overview { display: grid; }
+    .last-refresh { text-align: left; width: 100%; justify-content: space-between; }
+    .controls { margin-top: 10px; }
   }
   @media (max-width: 380px) {
-    .overview img { width: 33%; }
-    .last-refresh { font-size: .7rem; }
-    summary { gap: 7px; padding-inline: 9px; }
-    .monitor { width: 25px; height: 25px; }
+    #user-actions .button { padding-inline: 8px; font-size: .74rem; }
+    .panel { padding-inline: 10px; }
+    .filters button { font-size: .65rem; }
   }
 </style>

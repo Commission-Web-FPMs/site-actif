@@ -1,8 +1,14 @@
 <footer>
   <div class="wrap footer-row">
-    <span>Commission Web · FPMs</span>
-    {Astro.url.pathname === "/register/"
-      ? <a href="/">Consulter les postes</a>
-      : <a href="/register/">Aide à la connexion</a>}
+    <div>
+      <h2>Dashboard Magellan</h2>
+      <p class="muted">Commission Web FPMs</p>
+    </div>
+    <div>
+      <p class="eyebrow">Accès</p>
+      {Astro.url.pathname === "/register/"
+        ? <a href="/">Consulter les postes</a>
+        : <a href="/register/">Aide à la connexion</a>}
+    </div>
   </div>
 </footer>

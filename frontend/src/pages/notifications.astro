@@ -2,30 +2,48 @@
 import Layout from "@layouts/Layout.astro";
 ---
 <Layout title="Alertes">
-  <header class="page-intro">
-    <h1>Alertes par e-mail</h1>
-    <p>Reçois un message à chaque connexion ou déconnexion des utilisateurs que tu sélectionnes.</p>
-  </header>
-  <form class="panel" id="alerts">
-    <div class="target">
+  <div class="management">
+    <header class="page-intro">
       <div>
-        <h2>Destinataire</h2>
-        <p id="recipient" class="muted">Chargement…</p>
+        <p class="eyebrow">Notifications</p>
+        <h1>Alertes de connexion utilisateur</h1>
+        <p>Reçois un message à chaque connexion ou déconnexion des utilisateurs que tu sélectionnes.</p>
       </div>
-      <p id="mail-status" role="status"></p>
-    </div>
-    <div class="tools">
-      <h2>Utilisateurs</h2>
-      <input id="query" type="search" placeholder="Rechercher un utilisateur" aria-label="Rechercher un utilisateur" />
-    </div>
-    <p id="empty" class="muted" hidden>Aucun utilisateur trouvé.</p>
-    <fieldset id="user-list" aria-label="Utilisateurs à suivre" disabled></fieldset>
-    <div class="actions">
-      <p id="count" class="muted"></p>
+      <a class="button secondary" href="/">Retour au monitoring</a>
+    </header>
+    <section class="overview">
+      <article class="panel">
+        <p class="eyebrow">Destination</p>
+        <h2>Boîte mail utilisée</h2>
+        <p id="recipient" class="muted">Chargement…</p>
+        <p id="mail-status" role="status"></p>
+      </article>
+      <article class="panel">
+        <p class="eyebrow">Aide</p>
+        <h2>Fonctionnement</h2>
+        <div class="muted">
+          <p>La liste reprend les utilisateurs des sessions déjà signalées par les PC.</p>
+          <p>La recherche conserve ta sélection. Une alerte part à la détection du début ou de la fin d’une session si les envois sont activés.</p>
+        </div>
+      </article>
+    </section>
+    <form class="panel" id="alerts">
+      <div class="tools">
+        <div>
+          <p class="eyebrow">Sélection</p>
+          <h2>Utilisateurs à surveiller</h2>
+        </div>
+        <button type="submit" class="button primary" disabled>Enregistrer</button>
+      </div>
+      <div class="tools search">
+        <input id="query" type="search" placeholder="Rechercher un utilisateur" aria-label="Rechercher un utilisateur" />
+        <p id="count" class="muted"></p>
+      </div>
       <p id="flash" role="status"></p>
-      <button type="submit" class="button primary" disabled>Enregistrer</button>
-    </div>
-  </form>
+      <p id="empty" class="muted" hidden>Aucun utilisateur trouvé.</p>
+      <fieldset id="user-list" aria-label="Utilisateurs à suivre" disabled></fieldset>
+    </form>
+  </div>
 </Layout>
 <script>
   import { api, validation } from "../session";
@@ -114,21 +132,28 @@ import Layout from "@layouts/Layout.astro";
   load();
 </script>
 <style>
-  .target, .actions, .tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
-  .target { border-bottom: 1px solid var(--line); padding-bottom: 20px; }
-  #recipient { margin-top: 5px; }
-  #mail-status { color: var(--locked); font-size: .85rem; }
-  .tools { margin-block: 20px; }
+  .management { max-width: 64rem; margin-inline: auto; }
+  .overview { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 24px; margin-bottom: 32px; }
+  article h2 { margin-bottom: 20px; }
+  article p + p { margin-top: 12px; }
+  #recipient { background: #0a1322; padding: 20px; border: 1px solid var(--line); border-radius: 16px; }
+  #mail-status:not(:empty) { color: var(--locked); font-size: .875rem; background: #fbbf241a; padding: 16px; border: 1px solid #fcd34d33; border-radius: 16px; }
+  .tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+  .search { margin-block: 20px; }
   #query { width: min(100%, 300px); }
-  fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr)); gap: 10px; }
-  fieldset :global(label) { display: flex; align-items: center; gap: 10px; padding: 13px 15px; border: 1px solid var(--line); background: #0e162a; border-radius: 12px; font-size: .9rem; }
+  fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  fieldset :global(label) { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--line); background: #0a1322; border-radius: 16px; font-size: .875rem; }
   fieldset:enabled :global(label) { cursor: pointer; }
+  fieldset:enabled :global(label:hover) { border-color: #ff6b8166; background: #10192c; }
   fieldset :global(label:has(:checked)) { border-color: var(--coral); }
   fieldset :global(input) { width: 20px; height: 20px; flex: none; }
-  .actions { margin-top: 22px; }
-  #flash { font-size: .85rem; }
-  @media (max-width: 520px) {
-    #query, .actions button { width: 100%; }
-    #flash:empty { display: none; }
+  #flash:not(:empty) { font-size: .875rem; margin-bottom: 16px; }
+  @media (max-width: 1023px) {
+    .overview { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+    fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    #query, .tools button { width: 100%; }
+    fieldset { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   }
 </style>
