@@ -1,4 +1,8 @@
 import hmac
+import re
+
+import public_states
+from sqlalchemy.engine import make_url
 import json
 import logging
 import os
@@ -264,6 +268,18 @@ def create_app():
 
     if app.config["ACTIF_VALIDATION"]:
         app.config.update(FIREBASE_SYNC_ENABLED=False, MAIL_ENABLED=False, PC_INGEST_TOKEN="")
+    review = os.getenv("ACTIF_REVIEW_DATABASE", "")
+    app.config["ACTIF_REVIEW"] = bool(review)
+    app.config["ACTIF_PUBLIC_LIVE"] = _env_bool("ACTIF_PUBLIC_LIVE", False)
+    if review:
+        if (not re.fullmatch(r"actif_review_[0-9]{8}", review) or not app.config["ACTIF_VALIDATION"]
+                or base != "https://actif-main.web.magellan.fpms.ac.be"):
+            raise ValueError("Unexpected review target")
+        app.config["SQLALCHEMY_DATABASE_URI"] = make_url(os.environ["DATABASE_URL"]).set(database=review)
+    if app.config["ACTIF_PUBLIC_LIVE"] and (not app.config["ACTIF_VALIDATION"] or base not in (
+        "https://actif-main.web.magellan.fpms.ac.be", "https://actif-dev.web.magellan.fpms.ac.be",
+    )):
+        raise ValueError("Live bridge only permitted before cutover")
     db.init_app(app)
     register_routes(app)
     if not app.config["ACTIF_VALIDATION"]:
@@ -309,12 +325,12 @@ def register_routes(app: Flask):
     @app.get("/api/health")
     @app.get("/health")
     def health():
-        return jsonify(status="ok", validation=app.config["ACTIF_VALIDATION"])
+        return jsonify(status="ok", validation=app.config["ACTIF_VALIDATION"], live=app.config["ACTIF_PUBLIC_LIVE"])
 
     @app.get("/api/ready")
     def ready():
         try:
-            if app.config["ACTIF_VALIDATION"]:
+            if app.config["ACTIF_VALIDATION"] and not app.config["ACTIF_REVIEW"]:
                 if db.session.execute(text("SELECT version FROM actif_validation")).scalar_one() != 1:
                     return jsonify(status="unavailable"), 503
             for table in db.metadata.sorted_tables:
@@ -446,6 +462,11 @@ def register_routes(app: Flask):
 
     @app.get("/api/pcs")
     def get_pcs():
+        if app.config["ACTIF_PUBLIC_LIVE"]:
+            try:
+                return jsonify(pcs=public_states.current(), live=True)
+            except (RequestException, ValueError):
+                return jsonify(pcs=[], degraded=True), 503
         user = _current_user_from_request()
         include_user = bool(user and user.role == "admin")
         try:

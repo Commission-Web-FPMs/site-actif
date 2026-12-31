@@ -135,7 +135,7 @@ const filters = [
     try {
       const [data, user, demo] = await Promise.all([api("/api/pcs"), account, validation]);
       if (data.degraded || !Array.isArray(data.pcs)) throw new Error();
-      render(data.pcs, user?.role === "admin", demo === true);
+      render(data.pcs, user?.role === "admin", demo === true && !data.live);
       document.getElementById("last-refresh")!.textContent =
         "Actualisé à " + new Date().toLocaleTimeString("fr-BE");
     } catch {

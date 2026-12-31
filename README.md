@@ -15,3 +15,16 @@ habilitations sont propres à Actif.
   via Argo CD après validation des deux images GHCR par GitHub Actions.
 
 Les données réelles, les sauvegardes et les secrets restent hors du dépôt.
+
+### Consultation des disponibilités pendant la migration
+
+Les environnements temporaires peuvent activer `ACTIF_PUBLIC_LIVE=true`.
+Le backend lit alors uniquement le point d'accès public HTTPS des postes.
+Il ne transmet aucun cookie ni aucune identité. Il conserve dix secondes les
+numéros, états et horodatages validés. Un incident sur la source donne 503.
+La collecte historique reste seule responsable des écritures.
+Sur MAIN, `ACTIF_REVIEW_DATABASE=actif_review_YYYYMMDD` sélectionne une
+copie en lecture seule. Garder `ACTIF_VALIDATION=true`, retirer le conteneur
+d'initialisation des données fictives et vérifier le schéma à la place.
+Avant de basculer le domaine historique, désactiver impérativement le relais
+de disponibilité pour éviter de rappeler le même site.

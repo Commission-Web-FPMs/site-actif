@@ -11,7 +11,7 @@ from wsgi import PCSession, User, _upsert_pc_state, _utcnow, app, db
 
 
 def initialize():
-    if not app.config["ACTIF_VALIDATION"]:
+    if not app.config["ACTIF_VALIDATION"] or app.config["ACTIF_REVIEW"]:
         raise RuntimeError("Validation mode required")
     tables = set(inspect(db.engine).get_table_names())
     if tables:
