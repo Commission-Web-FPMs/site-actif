@@ -1,8 +1,9 @@
-"""Bind reviewed issuer / subject pairs without exporting identities or editing users."""
+"""Bind reviewed OIDC subjects or provision a reviewed new member profile."""
 
 import argparse
 import json
 import os
+import re
 import sys
 from collections import Counter
 
@@ -11,7 +12,47 @@ from sqlalchemy.exc import SQLAlchemyError
 
 os.environ["FIREBASE_SYNC_ENABLED"] = "false"
 
-from wsgi import OIDCIdentity, User, app, db, valid_subject
+from wsgi import OIDCIdentity, User, _utcnow, app, db, valid_subject
+
+
+def new_member(record, *, apply=False):
+    """Create only the local profile for an existing, independently verified identity."""
+    if not isinstance(record, dict) or set(record) != {"issuer", "sub", "email"}:
+        raise ValueError("Invalid member fields")
+    issuer = app.config["OIDC_ISSUER"]
+    address = record["email"]
+    if (record["issuer"] != issuer or not valid_subject(record["sub"])
+            or not isinstance(address, str) or len(address) > 255
+            or not re.fullmatch(r"[A-Za-z0-9_+%-]+(?:\.[A-Za-z0-9_+%-]+)*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", address)):
+        raise ValueError("Invalid reviewed member")
+    address = address.lower()
+    subject = record["sub"].encode()
+    existing = db.session.execute(db.select(User).join(OIDCIdentity).where(
+        OIDCIdentity.issuer == issuer.encode(), OIDCIdentity.subject == subject,
+    )).scalar_one_or_none()
+    if existing is not None:
+        same = (existing.email.lower() == address and existing.is_confirmed
+                and existing.role == "user")
+        db.session.rollback()
+        return ({"unchanged": 1}, False) if same else ({"conflict": 1}, True)
+    if db.session.execute(db.select(User.id).where(
+            db.func.lower(db.func.trim(User.email)) == address).limit(1)).first():
+        db.session.rollback()
+        return {"manual_review": 1}, True
+    if not apply:
+        db.session.rollback()
+        return {"candidate": 1}, False
+    if app.config["ACTIF_VALIDATION"] or app.config["ACTIF_REVIEW"]:
+        raise ValueError("New members cannot be provisioned during validation")
+    # No local password and no role supplied by the caller. A concurrent
+    # registration must satisfy BOTH unique constraints in this transaction.
+    member = User(email=address, password_hash="!", role="user",
+                  is_confirmed=True, confirmed_at=_utcnow())
+    db.session.add(member)
+    db.session.flush()
+    db.session.add(OIDCIdentity(user_id=member.id, issuer=issuer.encode(), subject=subject))
+    db.session.commit()
+    return {"created": 1}, False
 
 
 def reconcile(records, *, apply=False, approved_admins=False):
@@ -75,7 +116,11 @@ def main():
     mode.add_argument("--prepare-schema", action="store_true")
     mode.add_argument("--apply", action="store_true")
     parser.add_argument("--approved-admins", action="store_true")
+    parser.add_argument("--new-member", action="store_true",
+                        help="One reviewed new user profile for an existing SSO identity")
     args = parser.parse_args()
+    if args.new_member and (args.prepare_schema or args.approved_admins):
+        parser.error("--new-member cannot grant admin rights or change the schema")
     with app.app_context():
         try:
             if args.prepare_schema:
@@ -83,9 +128,12 @@ def main():
                     raise ValueError("Missing source schema")
                 OIDCIdentity.__table__.create(db.engine, checkfirst=True)
                 return 0
-            counts, rejected = reconcile(
-                json.load(sys.stdin), apply=args.apply, approved_admins=args.approved_admins,
-            )
+            if args.new_member:
+                counts, rejected = new_member(json.load(sys.stdin), apply=args.apply)
+            else:
+                counts, rejected = reconcile(
+                    json.load(sys.stdin), apply=args.apply, approved_admins=args.approved_admins,
+                )
             print(json.dumps(counts, sort_keys=True))
             return 2 if rejected else 0
         except (ValueError, SQLAlchemyError):

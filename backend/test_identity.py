@@ -12,7 +12,7 @@ from joserfc.jwk import RSAKey
 from requests import Response
 
 from test_support import authenticated_client, wsgi
-from identities import reconcile
+from identities import new_member, reconcile
 from init_validation import initialize
 
 app, db = wsgi.app, wsgi.db
@@ -37,6 +37,29 @@ class SSOTest(unittest.TestCase):
         self.user = wsgi.User.query.filter_by(role="user").one()
         self.admin = wsgi.User.query.filter_by(role="admin").one()
         self.record = dict(user_id=self.user.id, issuer=ISSUER, sub="test-subject")
+
+    def test_new_member_requires_review_and_cannot_merge_or_grant_admin(self):
+        member = dict(issuer=ISSUER, sub="new-member", email="new@example.invalid")
+        self.assertEqual(new_member(member), ({"candidate": 1}, False))
+        with self.assertRaises(ValueError):
+            new_member(member, apply=True)
+        with self.assertRaises(ValueError):
+            new_member(dict(member, role="admin"), apply=True)
+        with self.assertRaises(ValueError):
+            new_member(dict(member, issuer="https://other.invalid/"))
+        with self.assertRaises(ValueError):
+            new_member(dict(member, email="name@example.invalid\r\nBcc: other@example.invalid"))
+        self.assertEqual(wsgi.User.query.count(), 2)
+        with patch.dict(app.config, ACTIF_VALIDATION=False):
+            self.assertTrue(new_member(dict(member, email=self.user.email.upper()), apply=True)[1])
+            self.assertEqual(new_member(member, apply=True), ({"created": 1}, False))
+            self.assertEqual(new_member(member, apply=True), ({"unchanged": 1}, False))
+            self.assertTrue(new_member(dict(member, email="changed@example.invalid"), apply=True)[1])
+            self.assertTrue(new_member(dict(member, sub="someone-else"), apply=True)[1])
+        self.assertEqual(wsgi.User.query.count(), 3)
+        profile = wsgi.User.query.filter_by(email=member["email"]).one()
+        self.assertEqual((profile.role, profile.password_hash), ("user", "!"))
+        self.assertEqual(wsgi.OIDCIdentity.query.one().user_id, profile.id)
 
     def test_import_requires_confirmation_and_preserves_history(self):
         stats, blocked = reconcile([self.record])
@@ -144,7 +167,7 @@ class SSOTest(unittest.TestCase):
         self.assertEqual(client.post("/api/auth/logout", headers={"Origin": "https://other.invalid"}).status_code, 403)
         self.assertEqual(client.post("/api/auth/logout", headers={"Origin": SITE}).status_code, 200)
         self.assertEqual(client.get("/api/me").status_code, 401)
-        with patch("urllib.request.urlopen") as fetch, patch("smtplib.SMTP") as send:
+        with patch("public_states.read_json") as fetch, patch("smtplib.SMTP") as send:
             wsgi._sync_pcs_from_firebase()
             wsgi._send_user_activity_email("test@example.invalid", "demo", "DEMO-1", "login", wsgi._utcnow())
             fetch.assert_not_called()

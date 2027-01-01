@@ -1,8 +1,5 @@
 name: Test, publish and promote
-on:
-  push:
-    branches: [main, develop]
-  workflow_dispatch:
+on: [push, workflow_dispatch]
 permissions:
   contents: read
 concurrency:
@@ -10,10 +7,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 .github/review_files.py
+
   test:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    needs: review
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.0.44
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_DATABASE: actif_test
+          MYSQL_USER: test_runner
+          MYSQL_PASSWORD: local_fixture
+        ports:
+          - "127.0.0.1:13306:3306"
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=25
 
     steps:
       - uses: actions/checkout@v6
@@ -25,11 +44,16 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - name: Test against disposable data
         working-directory: backend
-
         run: python -m unittest discover -s . -v
+      - name: Check processing and locks on a disposable MySQL server
+        working-directory: backend
+        env:
+          ACTIF_TEST_MYSQL_URL: mysql+pymysql://test_runner:local_fixture@127.0.0.1:13306/actif_test
+        run: python -B test_mysql_cycle.py
 
   build:
     needs: test
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

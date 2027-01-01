@@ -1,4 +1,5 @@
-"""Public PC availability during the move. No browser credentials or user fields."""
+"""Bounded upstream reads and anonymised availability during the move."""
+import json
 import threading
 import time
 
@@ -8,6 +9,25 @@ SOURCE = "https://actif.magellan.fpms.ac.be/api/pcs"
 LOCK = threading.Lock()
 CACHE = (0, [])
 STATES = {"active", "actif", "verrouille", "verrouillé", "locked", "offline", "off", "inactif", "unknown"}
+
+
+def read_json(url, *, limit, timeout):
+    # Callers restrict the origin. Do not send browser cookies, use .netrc,
+    # follow a redirect, or buffer unbounded data from an upstream service.
+    with requests.Session() as session:
+        session.trust_env = False
+        with session.get(url, timeout=(2, timeout), allow_redirects=False, stream=True) as result:
+            if result.status_code != 200:
+                raise ValueError("Upstream unavailable")
+            body = bytearray()
+            for block in result.iter_content(chunk_size=8192):
+                if len(body) + len(block) > limit:
+                    raise ValueError("Upstream response too large")
+                body.extend(block)
+    try:
+        return json.loads(body.decode("utf-8"))
+    except RecursionError:
+        raise ValueError("Upstream response too deeply nested") from None
 
 
 def project(data):
@@ -35,12 +55,6 @@ def current():
         expires, states = CACHE
         if expires > time.monotonic():
             return states
-        # The source is fixed. Never forward a cookie, token or redirect.
-        with requests.Session() as session:
-            session.trust_env = False
-            result = session.get(SOURCE, timeout=(2, 3), allow_redirects=False)
-            if result.status_code != 200 or len(result.content) > 65536:
-                raise ValueError("Upstream unavailable")
-            states = project(result.json())
+        states = project(read_json(SOURCE, limit=65536, timeout=3))
         CACHE = (time.monotonic() + 10, states)
         return states
