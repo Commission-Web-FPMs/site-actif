@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from datetime import timedelta
@@ -17,6 +18,37 @@ class PCActivityTest(unittest.TestCase):
     def tearDown(self):
         wsgi.db.session.remove()
         self.context.pop()
+
+    def test_smtp_requires_one_verified_tls_transport_before_login(self):
+        def send():
+            wsgi._send_user_activity_email("member@example.invalid", "synthetic",
+                                           "3", "login", wsgi._utcnow())
+
+        with patch.dict(wsgi.app.config, ACTIF_VALIDATION=False, MAIL_ENABLED=True,
+                        MAIL_HOST="smtp.example.invalid", MAIL_FROM="test@example.invalid",
+                        MAIL_USERNAME="fixture", MAIL_PASSWORD="test",
+                        MAIL_USE_TLS=False, MAIL_USE_SSL=False), \
+                patch("smtplib.SMTP") as smtp, patch("smtplib.SMTP_SSL") as secure:
+            send()
+            wsgi.app.config.update(MAIL_USE_SSL=True, MAIL_USE_TLS=True)
+            send()
+            smtp.assert_not_called()
+            secure.assert_not_called()
+            wsgi.app.config["MAIL_USE_SSL"] = False
+            server = smtp.return_value.__enter__.return_value
+            server.starttls.side_effect = wsgi.smtplib.SMTPNotSupportedError("fixture")
+            with self.assertLogs("wsgi", "ERROR"):
+                send()
+            server.login.assert_not_called()
+            server.send_message.assert_not_called()
+            server.starttls.side_effect = None
+            send()
+            self.assertTrue(server.starttls.call_args.kwargs["context"].check_hostname)
+            server.send_message.assert_called_once()
+            wsgi.app.config.update(MAIL_USE_TLS=False, MAIL_USE_SSL=True)
+            send()
+            self.assertTrue(secure.call_args.kwargs["context"].check_hostname)
+            secure.return_value.__enter__.return_value.send_message.assert_called_once()
 
     def test_delivery_checks_current_access_without_erasing_subscriptions(self):
         admin = wsgi.User(email="alerts@example.invalid", password_hash="!",
@@ -123,7 +155,7 @@ class PCActivityTest(unittest.TestCase):
             self.assertEqual(wsgi.PCState.query.filter_by(pc_id="3").one().status, "offline")
         self.assertEqual(wsgi.PCActivityEvent.query.count(), 2)
 
-    def test_old_activity_is_purged(self):
+    def test_ingestion_retains_history_even_with_legacy_purge_switch(self):
         now = wsgi._utcnow()
         wsgi.db.session.add_all([
             wsgi.PCActivityEvent(pc_id="3", username="alice", status="active", occurred_at=now - timedelta(days=549)),
@@ -135,11 +167,77 @@ class PCActivityTest(unittest.TestCase):
         ])
         wsgi.db.session.commit()
 
-        with patch.dict(wsgi.app.config, ACTIF_VALIDATION=False), patch.dict(os.environ, PC_PURGE_ENABLED="true"):
-            wsgi._purge_old_pc_data()
-        self.assertEqual([event.status for event in wsgi.PCActivityEvent.query.order_by(wsgi.PCActivityEvent.id).all()], ["verrouille", "offline"])
-        self.assertEqual(wsgi.PCSession.query.count(), 1)
-        self.assertEqual(wsgi.PCState.query.count(), 0)
+        with patch.dict(wsgi.app.config, ACTIF_VALIDATION=False, PC_INGEST_TOKEN="test"), \
+                patch.dict(os.environ, PC_PURGE_ENABLED="true"), \
+                patch.object(wsgi, "_fetch_firebase_pcs", return_value=[]):
+            wsgi._sync_pcs_from_firebase()
+            result = wsgi.app.test_client().post("/api/pcs/heartbeat",
+                headers={"X-PC-Token": "test"}, json={"id": "4", "status": "active"})
+            self.assertEqual(result.status_code, 200)
+            report = wsgi.app.test_cli_runner().invoke(args=["retention-report"])
+            self.assertEqual(report.exit_code, 0)
+            self.assertEqual(json.loads(report.output), {
+                "closed_sessions": 1, "activity_events": 1, "stale_states": 1,
+            })
+        self.assertEqual(wsgi.PCActivityEvent.query.count(), 3)
+        self.assertEqual(wsgi.PCSession.query.count(), 2)
+        self.assertEqual(wsgi.PCState.query.count(), 2)
+
+    def test_ingest_rejects_malformed_and_future_times_and_accepts_epoch_ms(self):
+        client = wsgi.app.test_client()
+        now = wsgi._utcnow().replace(microsecond=0)
+        with patch.dict(wsgi.app.config, ACTIF_VALIDATION=False, PC_INGEST_TOKEN="fixture"), \
+                patch.object(wsgi, "_utcnow", return_value=now):
+            def post(payload):
+                return client.post("/api/pcs/heartbeat", json=payload,
+                                   headers={"Authorization": "Bearer fixture"})
+            for value in ("bad", 10 ** 40, True, [], (now + timedelta(hours=1)).isoformat()):
+                self.assertEqual(post({"id": "1", "lastSeen": value}).status_code, 400)
+            for sample in ([], {"id": "a" * 65}, {"id": 3, "user": {}}, {"id": "1", "status": ["active"]}):
+                self.assertEqual(post(sample).status_code, 400)
+            self.assertEqual(wsgi.PCState.query.count(), 0)
+            self.assertEqual(post({"id": 3, "lastSeen": wsgi._to_epoch_ms(now)}).status_code, 200)
+            self.assertEqual(wsgi.PCState.query.one().last_seen, now)
+
+    def test_firebase_invalid_records_cannot_fabricate_current_activity(self):
+        now = wsgi._utcnow()
+        with patch.dict(wsgi.app.config, ACTIF_VALIDATION=False), \
+                patch.object(wsgi, "_fetch_firebase_pcs", return_value=[
+                    None, {"id": 1}, {"id": 2, "lastSeen": "wrong"},
+                    {"id": 3, "lastSeen": now.isoformat() + "Z", "status": "active"},
+                ]):
+            wsgi._sync_pcs_from_firebase()
+        self.assertEqual(wsgi.PCState.query.one().pc_id, "3")
+
+    def test_poll_releases_the_same_connection_on_sync_error(self):
+        with patch.dict(wsgi.app.config, ACTIF_VALIDATION=False, FIREBASE_SYNC_ENABLED=True), \
+                patch.object(wsgi.db.engine, "connect") as connect, \
+                patch.object(wsgi, "_sync_pcs_from_firebase", side_effect=ValueError) as sync:
+            handle = connect.return_value.__enter__.return_value
+            handle.execute.return_value.scalar.return_value = 0
+            wsgi._poll_firebase()
+            sync.assert_not_called()
+            handle.execute.return_value.scalar.return_value = 1
+            with self.assertRaises(ValueError):
+                wsgi._poll_firebase()
+            calls = [str(c.args[0]) for c in handle.execute.call_args_list]
+            self.assertIn("GET_LOCK(", calls[-2])
+            self.assertIn("RELEASE_LOCK(", calls[-1])
+
+    def test_configured_source_is_checked_before_network_access(self):
+        with patch.dict(wsgi.app.config, ACTIF_VALIDATION=False), \
+                patch("public_states.read_json", return_value=[]) as fetch:
+            for url in ("http://example.firebaseio.com/pcs.json", "https://example.invalid/pcs.json",
+                        "https://key@example.firebaseio.com/pcs.json", "https://example.firebaseio.com:8080/a.json"):
+                wsgi.app.config["FIREBASE_PCS_URL"] = url
+                with self.assertLogs("wsgi", "ERROR"):
+                    self.assertEqual(wsgi._fetch_firebase_pcs(), [])
+            fetch.assert_not_called()
+            for url in ("https://example.firebaseio.com/pcs.json",
+                        "https://example.europe-west1.firebasedatabase.app/pcs.json"):
+                wsgi.app.config["FIREBASE_PCS_URL"] = url
+                wsgi._fetch_firebase_pcs()
+                fetch.assert_called_with(url, limit=1024 * 1024, timeout=10)
 
 
 if __name__ == "__main__":

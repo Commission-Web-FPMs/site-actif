@@ -167,7 +167,7 @@ class SSOTest(unittest.TestCase):
         self.assertEqual(client.post("/api/auth/logout", headers={"Origin": "https://other.invalid"}).status_code, 403)
         self.assertEqual(client.post("/api/auth/logout", headers={"Origin": SITE}).status_code, 200)
         self.assertEqual(client.get("/api/me").status_code, 401)
-        with patch("urllib.request.urlopen") as fetch, patch("smtplib.SMTP") as send:
+        with patch("public_states.read_json") as fetch, patch("smtplib.SMTP") as send:
             wsgi._sync_pcs_from_firebase()
             wsgi._send_user_activity_email("test@example.invalid", "demo", "DEMO-1", "login", wsgi._utcnow())
             fetch.assert_not_called()

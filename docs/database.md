@@ -42,4 +42,17 @@ garder l’historique et faire réexaminer le dossier avant toute correction.
 
 ## Rétention
 
-Aucune lecture de statistiques ne déclenche de purge. Si les suppressions sont autorisées puis explicitement activées, les sessions closes et événements dépassant `PC_EVENT_RETENTION_DAYS` (548 par défaut) deviennent éligibles à la prochaine ingestion. Les états courants sont alors conservés au plus 70 jours.
+Ni la consultation ni l'ingestion ne suppriment d'historique, même si
+l'ancienne variable `PC_PURGE_ENABLED` est présente. Depuis le répertoire
+`backend`, `FIREBASE_SYNC_ENABLED=false flask --app wsgi retention-report` compte les sessions closes
+et événements dépassant `PC_EVENT_RETENTION_DAYS` (548 par défaut) et les
+états plus anciens que le minimum entre ce délai et 70 jours. Le rapport
+contient uniquement trois nombres. Toute politique de suppression exige
+une décision distincte de la Commission.
+
+La CI démarre une instance MySQL jetable, crée une base vide `actif_test`
+et lance `python -B test_mysql_cycle.py`. Elle simule deux lecteurs
+concurrents, deux envois identiques et une erreur de collecte. Le
+[verrou MySQL](https://dev.mysql.com/doc/refman/8.0/en/locking-functions.html)
+reste sur une connexion réservée à cet effet pendant les transactions des
+postes. Les événements et sessions des tests ne sortent pas du runner.

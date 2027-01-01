@@ -7,10 +7,9 @@ import json
 import logging
 import os
 import smtplib
+import ssl
 import threading
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from functools import wraps
@@ -288,6 +287,11 @@ def create_app():
 
 
 def register_routes(app: Flask):
+    @app.cli.command("retention-report")
+    def retention_report():
+        """Print aggregate counts without modifying a workstation or a user."""
+        print(json.dumps(_retention_report(), sort_keys=True))
+
     issuer = app.config["OIDC_ISSUER"]
     client_id = os.environ["OIDC_CLIENT_ID"]
     client_secret = os.environ["OIDC_CLIENT_SECRET"]
@@ -481,18 +485,10 @@ def register_routes(app: Flask):
         if not _is_valid_ingest_request():
             return jsonify({"error": "forbidden"}), 403
 
-        _purge_old_pc_data()
-
-        payload = request.get_json() or {}
-        pc_id = str(payload.get("pc_id") or payload.get("id") or "").strip()
-        if not pc_id:
-            return jsonify({"error": "pc_id_required"}), 400
-
-        status = str(payload.get("statut") or payload.get("status") or "unknown").strip()
-        last_seen = _parse_client_datetime(payload.get("last_seen") or payload.get("lastSeen"))
-        event_time = last_seen or _utcnow()
-        username = _normalize_username(payload.get("user"))
-
+        try:
+            pc_id, status, username, event_time = _parse_pc_sample(request.get_json(), _utcnow())
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
         state, events = _upsert_pc_state(
             pc_id=pc_id,
             status=status,
@@ -704,36 +700,48 @@ def _is_active_status(status: str) -> bool:
 
 
 def _parse_client_datetime(raw_value) -> datetime | None:
-    if raw_value in (None, ""):
+    if type(raw_value) not in (int, float, str):
         return None
-
-    if isinstance(raw_value, (int, float)):
+    try:
+        if isinstance(raw_value, str):
+            raw_value = raw_value.strip()
+            if not raw_value:
+                return None
+            if not raw_value.isdigit():
+                parsed = datetime.fromisoformat(raw_value.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    return parsed
+                return parsed.astimezone(timezone.utc).replace(tzinfo=None)
         timestamp = float(raw_value)
         if timestamp > 10_000_000_000:
-            timestamp /= 1000.0
-        return datetime.utcfromtimestamp(timestamp)
-
-    value = str(raw_value).strip()
-    if not value:
-        return None
-
-    if value.isdigit():
-        timestamp = int(value)
-        if timestamp > 10_000_000_000:
             timestamp /= 1000
-        return datetime.utcfromtimestamp(timestamp)
-
-    if value.endswith("Z"):
-        value = value[:-1] + "+00:00"
-
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
+        return datetime.fromtimestamp(timestamp, timezone.utc).replace(tzinfo=None)
+    except (ValueError, OverflowError, OSError):
         return None
 
-    if parsed.tzinfo is None:
-        return parsed
-    return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+
+def _parse_pc_sample(item, now, *, require_timestamp=False):
+    if not isinstance(item, dict):
+        raise ValueError("invalid_pc_sample")
+    key = item.get("pc_id") or item.get("id")
+    if type(key) not in (int, str) or not str(key).strip():
+        raise ValueError("pc_id_required")
+    pc_id = str(key).strip()
+    status = item.get("statut") or item.get("status") or "unknown"
+    username = item.get("user")
+    if not isinstance(status, str) or (username is not None and not isinstance(username, str)):
+        raise ValueError("invalid_pc_sample")
+    for field, limit in ((pc_id, 64), (status, 64), (username or "", 255)):
+        if len(field) > limit or any(ord(char) < 32 for char in field):
+            raise ValueError("invalid_pc_sample")
+    raw = item.get("last_seen", item.get("lastSeen"))
+    if raw is None and not require_timestamp:
+        when = now
+    else:
+        when = _parse_client_datetime(raw)
+        if when is None or when.year < 1970 or when > now + timedelta(minutes=5):
+            raise ValueError("invalid_timestamp")
+    return pc_id, status.strip() or "unknown", _normalize_username(username), when
 
 
 def _to_epoch_ms(value: datetime | None) -> int | None:
@@ -878,28 +886,18 @@ def _upsert_pc_state(
     return state, events
 
 
-def _purge_old_pc_data():
-    if current_app.config["ACTIF_VALIDATION"] or not _env_bool("PC_PURGE_ENABLED", False):
-        return
-    retention_days = current_app.config["PC_EVENT_RETENTION_DAYS"]
+def _retention_report():
+    """Only count old rows. Retention decisions are separate from ingestion."""
+    retention_days = max(1, current_app.config["PC_EVENT_RETENTION_DAYS"])
     now = _utcnow()
     cutoff = now - timedelta(days=retention_days)
-
-    PCSession.query.filter(
-        PCSession.ended_at.is_not(None),
-        PCSession.ended_at < cutoff,
-    ).delete(synchronize_session=False)
-
-    PCActivityEvent.query.filter(
-        PCActivityEvent.occurred_at < cutoff,
-    ).delete(synchronize_session=False)
-
-    # The live inventory should not retain retired PCs for the full history period.
-    PCState.query.filter(
-        PCState.last_seen < now - timedelta(days=min(retention_days, 70)),
-    ).delete(synchronize_session=False)
-
-    db.session.commit()
+    return {
+        "closed_sessions": PCSession.query.filter(PCSession.ended_at < cutoff).count(),
+        "activity_events": PCActivityEvent.query.filter(PCActivityEvent.occurred_at < cutoff).count(),
+        "stale_states": PCState.query.filter(
+            PCState.last_seen < now - timedelta(days=min(retention_days, 70))
+        ).count(),
+    }
 
 
 def _is_valid_ingest_request() -> bool:
@@ -1021,11 +1019,7 @@ def _start_firebase_sync_loop(app: Flask):
         while True:
             try:
                 with app.app_context():
-                    if _acquire_named_lock("firebase_pc_sync"):
-                        try:
-                            _sync_pcs_from_firebase()
-                        finally:
-                            _release_named_lock("firebase_pc_sync")
+                    _poll_firebase()
             except Exception:
                 logger.error("Firebase sync loop failed")
             time.sleep(interval)
@@ -1037,29 +1031,24 @@ def _start_firebase_sync_loop(app: Flask):
     ).start()
 
 
-def _acquire_named_lock(lock_name: str) -> bool:
-    try:
-        result = db.session.execute(
-            text("SELECT GET_LOCK(:lock_name, 0)"),
-            {"lock_name": lock_name},
-        ).scalar()
-        return bool(result)
-    except Exception:
-        logger.error("Unable to acquire DB lock")
-        db.session.rollback()
-        return False
-
-
-def _release_named_lock(lock_name: str):
-    try:
-        db.session.execute(
-            text("SELECT RELEASE_LOCK(:lock_name)"),
-            {"lock_name": lock_name},
-        )
-        db.session.commit()
-    except Exception:
-        logger.error("Unable to release DB lock")
-        db.session.rollback()
+def _poll_firebase():
+    if current_app.config["ACTIF_VALIDATION"] or not current_app.config["FIREBASE_SYNC_ENABLED"]:
+        return
+    # GET_LOCK belongs to the physical MySQL connection. ORM commits may
+    # return a different session connection to the pool between samples.
+    with db.engine.connect() as lock:
+        if lock.execute(text("SELECT GET_LOCK('firebase_pc_sync', 0)")).scalar() != 1:
+            return
+        try:
+            _sync_pcs_from_firebase()
+        finally:
+            try:
+                if lock.execute(text("SELECT RELEASE_LOCK('firebase_pc_sync')")).scalar() != 1:
+                    lock.invalidate()
+                    logger.error("Firebase lock release not confirmed")
+            except SQLAlchemyError:
+                lock.invalidate()
+                raise
 
 
 def _sync_pcs_from_firebase():
@@ -1070,22 +1059,15 @@ def _sync_pcs_from_firebase():
         logger.warning("Unexpected Firebase payload type: %s", type(payload).__name__)
         return
 
-    _purge_old_pc_data()
     sync_now = _utcnow()
     offline_after = max(5, int(current_app.config["PC_OFFLINE_AFTER_SECONDS"]))
 
     for item in payload:
-        if not isinstance(item, dict):
+        try:
+            pc_id, status, username, event_time = _parse_pc_sample(item, sync_now, require_timestamp=True)
+        except ValueError:
             continue
 
-        pc_id = str(item.get("pc_id") or item.get("id") or "").strip()
-        if not pc_id:
-            continue
-
-        raw_status = str(item.get("statut") or item.get("status") or "unknown").strip()
-        event_time = _parse_client_datetime(item.get("last_seen") or item.get("lastSeen")) or sync_now
-        username = _normalize_username(item.get("user"))
-        status = raw_status
         if (sync_now - event_time).total_seconds() > offline_after:
             status = "offline"
 
@@ -1104,13 +1086,17 @@ def _fetch_firebase_pcs():
         return []
     url = current_app.config["FIREBASE_PCS_URL"]
     try:
-        with urllib.request.urlopen(url, timeout=10) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.URLError:
-        logger.error("Unable to fetch Firebase PCs")
-        return []
-    except json.JSONDecodeError:
-        logger.error("Invalid Firebase JSON payload")
+        endpoint = urlsplit(url)
+        if (endpoint.scheme != "https" or endpoint.username is not None
+                or endpoint.port not in (None, 443) or endpoint.fragment
+                or not endpoint.path.endswith(".json")
+                or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)",
+                                    endpoint.hostname or "")
+                or "\\" in url or any(c.isspace() for c in url)):
+            raise ValueError("Invalid Firebase origin")
+        return public_states.read_json(url, limit=1024 * 1024, timeout=10)
+    except (RequestException, ValueError):
+        logger.error("Firebase source unavailable or invalid")
         return []
 
 
@@ -1120,7 +1106,7 @@ def _mail_is_configured() -> bool:
         return False
     if not config["MAIL_HOST"] or not config["MAIL_FROM"]:
         return False
-    if config["MAIL_USE_SSL"] and config["MAIL_USE_TLS"]:
+    if config["MAIL_USE_SSL"] == config["MAIL_USE_TLS"]:
         return False
     return True
 
@@ -1187,14 +1173,15 @@ def _send_user_activity_email(
     )
 
     try:
+        context = ssl.create_default_context()
         if config["MAIL_USE_SSL"]:
-            with smtplib.SMTP_SSL(config["MAIL_HOST"], config["MAIL_PORT"], timeout=10) as server:
+            with smtplib.SMTP_SSL(config["MAIL_HOST"], config["MAIL_PORT"],
+                                   timeout=10, context=context) as server:
                 _smtp_login_if_needed(server)
                 server.send_message(message)
         else:
             with smtplib.SMTP(config["MAIL_HOST"], config["MAIL_PORT"], timeout=10) as server:
-                if config["MAIL_USE_TLS"]:
-                    server.starttls()
+                server.starttls(context=context)
                 _smtp_login_if_needed(server)
                 server.send_message(message)
     except Exception:
